@@ -2,3 +2,7 @@
 __pycache__/
 .pytest_cache/
 *.pyc
+.cache/
+
+# case-study material (not published)
+data/
