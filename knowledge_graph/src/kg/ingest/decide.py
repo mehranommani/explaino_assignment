@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
+from itertools import count
 
 from kg.graph.ids import COMPANY_WIDE, fact_id, normalise_value
 from kg.graph.models import Fact, Source
@@ -74,8 +75,10 @@ def _valid_rules(facts: Sequence[Fact]) -> list[Fact]:
 
 
 class _Ctx:
-    def __init__(self, rc: ResolvedClaim, source: Source, today: date, dates: Dates, via: str, verdict: Verdict):
+    def __init__(self, rc: ResolvedClaim, source: Source, today: date, dates: Dates, via: str, verdict: Verdict,
+                 existing: Sequence[Fact] = ()):
         self.rc, self.c, self.source, self.today = rc, rc.claim, source, today
+        self.stored = {f.id: f for f in existing}
         self.dates, self.via, self.verdict = dates, via, verdict
         self.who = rc.claim.speaker_role or "the speaker"
         self.boundary = dates.valid_from or source.date or today  # the day the new state starts
@@ -83,13 +86,22 @@ class _Ctx:
     def fact(self, kind: str, status: FactStatus, authority: str, **extra) -> Fact:
         rc, c, d = self.rc, self.c, self.dates
         return Fact(
-            id=fact_id(rc.subject_id, rc.attribute, rc.scope_key, c.value, kind, c.value_type), kind=kind,
+            id=self.new_id(kind, status), kind=kind,
             statement=c.statement, attribute=rc.attribute, value=" ".join(c.value.split()),
             value_type=c.value_type, subject_id=rc.subject_id, scope=rc.scope, scope_key=rc.scope_key,
             status=status, valid_from=d.valid_from, valid_from_precision=d.precision, valid_from_phrase=d.phrase,
             known_since=d.known_since, recorded_on=self.today, stated_by_person=c.speaker_person,
             stated_by_role=c.speaker_role, authority=authority, authority_rule=self.verdict.principle or None,
             confidence=c.confidence, visible_to=list(self.source.visible_to), **extra)
+
+    def new_id(self, kind: str, status: FactStatus) -> str:
+        """The id of the fact this claim stands for. A value that comes back after its earlier fact
+        ended or was disputed is a new fact, so history is never overwritten."""
+        rc, c = self.rc, self.c
+        for revision in count(1):
+            fid = fact_id(rc.subject_id, rc.attribute, rc.scope_key, c.value, kind, c.value_type, revision)
+            if fid not in self.stored or self.stored[fid].status == status:
+                return fid
 
     def why(self, text: str = "") -> str:
         v = self.verdict
@@ -236,7 +248,7 @@ def decide(rc: ResolvedClaim, existing: list[Fact], authority: Authority, source
                             claim_location_id=rc.location_id, speaker_location_id=rc.speaker_location_id)
     else:
         verdict = Verdict("not_allowed", "the speaker's role is not known")
-    x = _Ctx(rc, source, today, dates, via, verdict)
+    x = _Ctx(rc, source, today, dates, via, verdict, existing)
     out = _approve(x, existing, proposed) if c.change_type == "approves" else None
     if out is None and c.change_type == "ends":
         out = _end(x, existing)

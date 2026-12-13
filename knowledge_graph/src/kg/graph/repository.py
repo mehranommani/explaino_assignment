@@ -148,6 +148,16 @@ class GraphRepository:
                          "RETURN f AS n ORDER BY f.id", s=str(FactStatus.PROPOSED), refs=refs)
         return [Fact(**_props(r["n"])) for r in rows]
 
+    def close_fact(self, fact_id: str, status: FactStatus, valid_to) -> None:
+        """Ends a fact's validity; the fact stays in the graph as history."""
+        self._run(f"MATCH (f:{Node.FACT} {{id: $id}}) SET f.status = $s, f.valid_to = $d, f.valid_to_precision = 'day'",
+                  id=fact_id, s=str(status), d=valid_to)
+
+    def newest_source_date(self, excluding: str):
+        rows = self._run(f"MATCH (s:{Node.SOURCE}) WHERE s.id <> $id AND s.date IS NOT NULL "
+                         "RETURN max(s.date) AS d", id=excluding)
+        return _native(rows[0]["d"]) if rows else None
+
     def group_ids_of(self, entity_id: str) -> list[str]:
         rows = self._run(f"MATCH (:{Node.ENTITY} {{id: $id}})-[:{Rel.MEMBER_OF}]->(g:{Node.ENTITY}) RETURN g.id AS id",
                          id=entity_id)

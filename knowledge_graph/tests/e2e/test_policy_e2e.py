@@ -7,15 +7,11 @@ import pytest
 from neo4j import GraphDatabase
 
 from kg.config import get_settings
-from kg.graph.models import Source
 from kg.graph.repository import GraphRepository
 from kg.graph.schema import ensure_schema
-from kg.ingest.chunk import chunk_source
-from kg.ingest.extract import extract_source
-from kg.ingest.kinds import Kinds
-from kg.ingest.policy import Policy, store_policy
-from kg.ingest.resolve import Resolver
-from kg.ingest.resolve_source import resolve_extraction
+from kg.ingest.parse import from_json
+from kg.ingest.pipeline import Ingestor
+from kg.ingest.policy import Policy
 from kg.llm.azure_openai import AzureOpenAIProvider
 
 pytestmark = pytest.mark.e2e
@@ -42,14 +38,10 @@ def world():
     if repo._run("MATCH (n:Entity) RETURN count(n) AS c")[0]["c"]:
         pytest.skip("the graph holds data; this test needs an empty one")
     llm = AzureOpenAIProvider(s)
-    src = Source(id="E2E-GOV", kind="process_document", status="approved", date=date(2026, 2, 2),
-                 effective_from=date(2026, 2, 9), author="Pia Planer", role="Process Manager",
-                 location="company-wide", visible_to=["all employees"], content=TEXT)
-    repo.upsert_source(src)
-    ext = extract_source(llm, src, chunk_source(src), kinds=Kinds(repo).allowed())
-    resolver = Resolver(repo, llm)
-    out = resolve_extraction(resolver, src, ext)
-    store_policy(resolver, out.claims, src, date(2026, 12, 14))
+    Ingestor(repo, llm, today=lambda: date(2026, 12, 14)).ingest(from_json(
+        {"id": "E2E-GOV", "kind": "process_document", "status": "approved", "date": "2026-02-02",
+         "effective_from": "2026-02-09", "author": "Pia Planer", "role": "Process Manager",
+         "location": "company-wide", "visible_to": ["all employees"], "content": TEXT}))
     yield Policy(repo), repo
     repo._run("MATCH (f:Fact) DETACH DELETE f")
     repo._run("MATCH (n:Entity) DETACH DELETE n")

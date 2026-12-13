@@ -48,6 +48,9 @@ def scope_key(location_id: str | None, condition_ids: list[str] | tuple[str, ...
 
 
 def fact_id(subject_id: str, attribute: str, scope: str, value: str, kind: str,
-            value_type: str | None = None) -> str:
+            value_type: str | None = None, revision: int = 1) -> str:
+    """`revision` > 1 only when the same value comes back after its earlier fact ended or was disputed."""
     parts = [subject_id, " ".join(attribute.split()).casefold(), scope, normalise_value(value, value_type), kind]
+    if revision > 1:
+        parts.append(str(revision))
     return "fact:" + hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:20]

@@ -243,3 +243,15 @@ def test_the_approver_of_an_approved_document_counts_not_the_author():
     claim.authority_role_id = "ent:role:head"
     decide(claim, [], spy, document(), TODAY)
     assert seen == {"role": "ent:role:head", "via": "approved document version", "on": date(2026, 2, 1)}
+
+
+def test_a_value_that_comes_back_is_a_new_fact_and_history_is_not_overwritten():  # T-DEC-17
+    old = fact("17:30", status="superseded", valid_to=date(2026, 5, 3))
+    now = fact("17:00", valid_from=date(2026, 5, 4))
+    d = run(rc(value="17:30", speaker_role="Driver"), [old, now], verdict=REFUSED)
+    assert d.action == Action.DISPUTED and d.facts[0].id not in (old.id, now.id)
+    again = run(rc(value="17:30", speaker_role="Driver"), [old, now, d.facts[0]], verdict=REFUSED)
+    assert again.action == Action.CONFIRMED and again.confirms.id == d.facts[0].id
+    back = run(rc(value="17:30", change_type="changes", proposed_valid_from="2026-09-01", precision="day",
+                  decision_refs=["LOG-2026-020"]), [old, now])
+    assert back.action == Action.SUPERSEDED and back.facts[0].id not in (old.id, now.id) and back.facts[0].status == "valid"

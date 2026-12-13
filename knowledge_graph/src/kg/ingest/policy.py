@@ -11,7 +11,7 @@ from typing import Literal
 from kg.graph.ids import fact_id
 from kg.graph.models import Entity, Fact, Source
 from kg.graph.repository import GraphRepository
-from kg.graph.vocabulary import FactStatus, Kind, Node, Rel
+from kg.graph.vocabulary import FactStatus, Kind
 from kg.ingest.names import (
     attribute_tokens,
     kind_slug,
@@ -51,11 +51,19 @@ def policy_attribute(attribute: str) -> str | None:
     return next((a for a in ATTRIBUTES if attribute_tokens(a) == tokens), None)
 
 
+def reference_kind(ref: str) -> Kind | None:
+    """What a decision reference names: a decision note or a change request."""
+    if _DECISION_NOTE.match(ref.strip()):
+        return Kind.DECISION_NOTE
+    return Kind.CHANGE_REQUEST if _CHANGE_REQUEST.match(ref.strip()) else None
+
+
 def via_of(source: Source, decision_refs: list[str]) -> str:
     """How a change reaches the graph, from what the source and the claim show."""
-    if any(_DECISION_NOTE.match(r.strip()) for r in decision_refs):
+    kinds = {reference_kind(r) for r in decision_refs}
+    if Kind.DECISION_NOTE in kinds:
         return "decision note"
-    if any(_CHANGE_REQUEST.match(r.strip()) for r in decision_refs):
+    if Kind.CHANGE_REQUEST in kinds:
         return "change request"
     if (source.status or "").casefold() == "approved":
         return "approved document version"
@@ -108,10 +116,10 @@ def least_privilege(items: list[tuple[str, str, str]]) -> set[tuple[str, str, st
     return {(s, a, v) for s, a, v in items if a == CHANGED_BY and (s, normalise_attribute(v)) in proposing}
 
 
-def store_policy(resolver: Resolver, claims: list[ResolvedClaim], source: Source, today: date) -> list[Fact]:
-    """Write the governance claims of a source as policy facts (the general writer is KG-09).
+def policy_facts(resolver: Resolver, claims: list[ResolvedClaim], source: Source,
+                 today: date) -> list[tuple[ResolvedClaim, Fact]]:
+    """The policy facts of a source's governance claims (written by the writer, not here).
     Roles named as values are resolved, so "Head of Logistics" is one role however it is written."""
-    repo = resolver.repo
     pending: list[tuple[ResolvedClaim, str, str]] = []
     for rc in claims:
         attribute = is_policy_claim(rc)
@@ -123,18 +131,8 @@ def store_policy(resolver: Resolver, claims: list[ResolvedClaim], source: Source
             value = "nobody" if nobody else resolver.audience(split_role(value)[0], source).name
         pending.append((rc, attribute, value))
     dropped = least_privilege([(rc.subject_id, a, v) for rc, a, v in pending])
-    written = []
-    for rc, attribute, value in pending:
-        if (rc.subject_id, attribute, value) in dropped:
-            continue
-        fact = policy_fact(rc, source, today, value)
-        repo.upsert_fact(fact)
-        repo.relate(Node.FACT, fact.id, Rel.ABOUT, Node.ENTITY, rc.subject_id)
-        repo.relate(Node.FACT, fact.id, Rel.STATED_IN, Node.SOURCE, source.id, passage=rc.claim.passage,
-                    stated_by_person=rc.claim.speaker_person, stated_by_role=rc.claim.speaker_role,
-                    confidence=rc.claim.confidence, recorded_on=today)
-        written.append(fact)
-    return written
+    return [(rc, policy_fact(rc, source, today, value)) for rc, attribute, value in pending
+            if (rc.subject_id, attribute, value) not in dropped]
 
 
 class Policy:
