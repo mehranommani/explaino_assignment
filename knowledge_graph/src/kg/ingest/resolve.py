@@ -11,7 +11,9 @@ from datetime import date
 from kg.graph.ids import entity_id
 from kg.graph.models import Entity, Source
 from kg.graph.repository import GraphRepository
+from kg.graph.vocabulary import Kind, Node, Rel
 from kg.ingest.kinds import Kinds
+from kg.ingest.lexicon import GROUP_WORDS
 from kg.ingest.judge import MentionCase, judge_attributes, judge_entities, source_context
 from kg.ingest.names import (ALL_EMPLOYEES, STRICT_KINDS, attribute_tokens, compatible, is_company_wide,
                              kind_slug, name_key, normalise_attribute)
@@ -21,7 +23,6 @@ from kg.llm.embeddings import embed
 VECTOR_MIN = 0.55  # cosine; below this a candidate is noise and the judge is not asked
 CANDIDATES = 5
 _FIRST_PERSON = re.compile(r"\b(my|our|we|i|me|us|your|you)\b", re.I)
-_GROUP_WORDS = re.compile(r"\b(all|everyone|everybody|employees|office|team|department|staff)\b", re.I)
 
 
 def good_alias(name: str, kind: str) -> bool:
@@ -29,7 +30,7 @@ def good_alias(name: str, kind: str) -> bool:
     "dispatcher" for a person."""
     if _FIRST_PERSON.search(name):
         return False
-    return not (kind_slug(kind) == "person" and name[:1].islower())
+    return not (kind_slug(kind) == Kind.PERSON and name[:1].islower())
 
 
 @dataclass
@@ -118,10 +119,10 @@ class Resolver:
 
     def _person_at_site(self, m: Mention, source: Source) -> Entity | None:
         """"Tomasz" in a Munich source is the one Tomasz who works in Munich."""
-        if kind_slug(m.kind) != "person" or "-" in m.key or is_company_wide(source.location):
+        if kind_slug(m.kind) != Kind.PERSON or "-" in m.key or is_company_wide(source.location):
             return None
-        site = self.find(source.location or "", {"location"})
-        people = self.repo.persons_at(site.id, m.key) if site else []
+        site = self.find(source.location or "", {Kind.LOCATION})
+        people = self.repo.entities_at(Kind.PERSON, site.id, m.key) if site else []
         return people[0] if len(people) == 1 else None
 
     def _candidates(self, m: Mention, vector: list[float]) -> list[Entity]:
@@ -151,7 +152,7 @@ class Resolver:
         aliases = list(entity.aliases)
         name = entity.name
         known = set(entity.keys)
-        person = kind_slug(entity.kind) == "person"
+        person = kind_slug(entity.kind) == Kind.PERSON
         if person:  # "Tomasz" becomes "Tomasz Wieczorek" once the full name is seen
             if set(name_key(name).split("-")) < set(m.key.split("-")):
                 name = " ".join(m.name.split())
@@ -163,7 +164,7 @@ class Resolver:
                 known.add(name_key(n))
         description = entity.description or m.description
         kind, proposed = self.kinds.normalise(m.kind)
-        better_kind = entity.kind == "thing" and kind != "thing" and proposed is None
+        better_kind = entity.kind == Kind.THING and kind != Kind.THING and proposed is None
         if name == entity.name and aliases == entity.aliases and description == entity.description and not better_kind:
             return entity
         updated = entity.model_copy(update=dict(
@@ -180,19 +181,19 @@ class Resolver:
     def audience(self, name: str, source: Source) -> Entity:
         """A role or group named in visible_to. Exact match only; unknown names become a group if
         they read like one ("all employees", "Process Office"), else a role."""
-        found = self.find(name, {"role", "group"})
+        found = self.find(name, {Kind.ROLE, Kind.GROUP})
         if found:
             return found
-        kind = "group" if _GROUP_WORDS.search(name) else "role"
+        kind = Kind.GROUP if GROUP_WORDS.search(name) else Kind.ROLE
         entity = self.one(Mention(name, kind), source)
-        if kind == "role":
+        if kind == Kind.ROLE:
             self.ensure_company_role(entity, source)
         return entity
 
     def ensure_company_role(self, role: Entity, source: Source) -> None:
         """Every role of the company is a member of "all employees" (ADR 0009)."""
-        everyone = self.find(ALL_EMPLOYEES, {"group"}) or self.one(Mention(ALL_EMPLOYEES, "group"), source)
-        self.repo.relate("Entity", role.id, "MEMBER_OF", "Entity", everyone.id, source_id=source.id)
+        everyone = self.find(ALL_EMPLOYEES, {Kind.GROUP}) or self.one(Mention(ALL_EMPLOYEES, Kind.GROUP), source)
+        self.repo.relate(Node.ENTITY, role.id, Rel.MEMBER_OF, Node.ENTITY, everyone.id, source_id=source.id)
 
     # ---- attributes ---------------------------------------------------------------------------
     def resolve_attributes(self, requests: list[tuple[str, str, str]]) -> dict[tuple[str, str], str]:

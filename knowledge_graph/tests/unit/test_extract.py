@@ -41,7 +41,7 @@ def test_system_prompt_is_identical_for_every_call_and_versioned():
     b = build_messages(Source(id="INT-9", kind="interview_transcript"), Chunk(1, "two", 0, 3, speaker="Max"))
     assert a[0] == b[0] == {"role": "system", "content": SYSTEM}
     assert "ALLOWED KINDS" in a[1]["content"] and "- condition:" in a[1]["content"]
-    assert PROMPT_VERSION == "extract-v4" and "{" not in SYSTEM.split("## Claims")[0]
+    assert PROMPT_VERSION == "extract-v5" and "{" not in SYSTEM.split("## Claims")[0]
 
 
 def test_user_message_carries_metadata_context_and_known_entities():

@@ -5,6 +5,7 @@ import re
 import unicodedata
 
 from kg.graph.models import Source
+from kg.graph.vocabulary import Rel
 from kg.ingest.kinds import FIXED
 from kg.ingest.schemas import (ChunkExtraction, Claim, DroppedStatement, ExtractedEntity, ExtractedClaim,
                                ExtractedRelation, Relation)
@@ -62,8 +63,8 @@ class Gate:
     def _from_metadata(self, r: ExtractedRelation) -> bool:
         """The speaker's own role and site come from the source metadata, not from the text."""
         s = self._source
-        return ((r.relation == "APPLIES_AT" and bool(s.location) and r.to_name.casefold() == s.location.casefold())
-                or (r.relation == "HAS_ROLE" and bool(s.author) and r.from_name.casefold() == s.author.casefold()))
+        return ((r.relation == Rel.APPLIES_AT and bool(s.location) and r.to_name.casefold() == s.location.casefold())
+                or (r.relation == Rel.HAS_ROLE and bool(s.author) and r.from_name.casefold() == s.author.casefold()))
 
     def _anchored(self, claim: ExtractedClaim, entities: list[ExtractedEntity]) -> bool:
         if _slug_kind(claim.subject_kind) in self._kinds:

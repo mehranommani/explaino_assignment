@@ -5,22 +5,23 @@ a person approves the name or maps it to an existing kind (ADR 0013)."""
 from dataclasses import dataclass
 
 from kg.graph.repository import GraphRepository
+from kg.graph.vocabulary import Kind
 from kg.ingest.names import kind_slug
 
 CORE = {
-    "person": "a named human; needs a real name, never a job title, desk or team",
-    "role": "a job title that people hold, e.g. Warehouse Manager",
-    "group": "a department or audience, e.g. Process Office, all employees",
-    "location": "one of the company's own sites (a city); the only kind a scope can name",
+    Kind.PERSON: "a named human; needs a real name, never a job title, desk or team",
+    Kind.ROLE: "a job title that people hold, e.g. Warehouse Manager",
+    Kind.GROUP: "a department or audience, e.g. Process Office, all employees",
+    Kind.LOCATION: "one of the company's own sites (a city); the only kind a scope can name",
     "process": "a named way of working that is made of steps",
     "step": "one step of a process",
     "decision_note": "a written decision with an id, e.g. LOG-2026-009",
     "change_request": "a proposal with an id that has no effect until approved, e.g. CR-2026-031",
-    "rule_class": "a kind of rule that the authority policy talks about, e.g. dock rule",
+    Kind.RULE_CLASS: "a kind of rule that the authority policy talks about, e.g. dock rule",
 }
 GENERIC = {
-    "condition": "anything that narrows where a claim applies: an order type, tour type, goods class, priority class",
-    "thing": "everything else a claim can be about: a system, document, place, outside party, vehicle, named rule or limit",
+    Kind.CONDITION: "anything that narrows where a claim applies: an order type, tour type, goods class, priority class",
+    Kind.THING: "everything else a claim can be about: a system, document, place, outside party, vehicle, named rule or limit",
 }
 FIXED = {**CORE, **GENERIC}
 
