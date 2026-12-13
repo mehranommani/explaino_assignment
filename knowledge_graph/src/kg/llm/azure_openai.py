@@ -35,6 +35,7 @@ class AzureOpenAIProvider:
             azure_endpoint=settings.azure_openai_endpoint,
             api_key=settings.azure_openai_api_key,
             api_version=settings.azure_openai_api_version,
+            max_retries=8,  # the SDK backs off and honours retry-after; parallel chunks hit rate limits
         )
         # Set once the deployment rejects json_schema output; then we validate in code.
         self.structured_outputs: bool | None = None

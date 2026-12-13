@@ -1,6 +1,7 @@
 """Reads and writes the three node types and their relationships. No business rules here."""
 
 import json
+import re
 from contextlib import contextmanager
 from typing import Any
 
@@ -95,6 +96,56 @@ class GraphRepository:
 
     def get_source(self, node_id: str) -> Source | None:
         return self._get("Source", node_id)
+
+    def find_entities_by_key(self, key: str) -> list[Entity]:
+        rows = self._run("MATCH (n:Entity) WHERE $key IN n.keys RETURN n ORDER BY n.id", key=key)
+        return [Entity(**_props(r["n"])) for r in rows]
+
+    def fulltext_entities(self, words: list[str], limit: int = 5) -> list[tuple[Entity, float]]:
+        """Fuzzy word match on name and aliases (Lucene). Words are escaped, never raw query text."""
+        terms = [re.sub(r"[^\w]", "", w) for w in words]
+        query = " OR ".join(f"{t}~" for t in terms if len(t) > 2)
+        if not query:
+            return []
+        rows = self._run("CALL db.index.fulltext.queryNodes('entity_names', $q, {limit: $limit}) "
+                         "YIELD node, score RETURN node AS n, score", q=query, limit=limit)
+        return [(Entity(**_props(r["n"])), r["score"]) for r in rows]
+
+    def similar_entities(self, vector: list[float], limit: int = 5) -> list[tuple[Entity, float]]:
+        rows = self._run("CALL db.index.vector.queryNodes('entity_embedding', $limit, $v) "
+                         "YIELD node, score RETURN node AS n, score", v=vector, limit=limit)
+        return [(Entity(**_props(r["n"])), r["score"]) for r in rows]
+
+    def persons_at(self, location_id: str, token: str) -> list[Entity]:
+        """Persons who work at a location and have `token` as a whole word of their name."""
+        rows = self._run(
+            "MATCH (p:Entity {kind: 'person'})-[:APPLIES_AT]->(:Entity {id: $loc}) "
+            "WHERE any(k IN p.keys WHERE k = $t OR k STARTS WITH $t + '-' OR k ENDS WITH '-' + $t "
+            "OR k CONTAINS '-' + $t + '-') RETURN p AS n ORDER BY p.id", loc=location_id, t=token)
+        return [Entity(**_props(r["n"])) for r in rows]
+
+    def attributes_of(self, subject_id: str) -> list[str]:
+        rows = self._run("MATCH (f:Fact)-[:ABOUT]->(:Entity {id: $id}) "
+                         "RETURN DISTINCT f.attribute AS a ORDER BY a", id=subject_id)
+        return [r["a"] for r in rows]
+
+    def kind_decisions(self) -> list[dict]:
+        return self._run("MATCH (d:KindDecision) RETURN d.name AS name, d.target AS target, "
+                         "coalesce(d.definition, '') AS definition ORDER BY name")
+
+    def decide_kind(self, name: str, target: str, definition: str) -> None:
+        self._run("MERGE (d:KindDecision {name: $n}) SET d.target = $t, d.definition = $d", n=name, t=target, d=definition)
+
+    def pending_kinds(self) -> list[dict]:
+        return self._run(
+            "MATCH (e:Entity) WHERE e.proposed_kind IS NOT NULL "
+            "RETURN e.proposed_kind AS name, count(e) AS entities, collect(e.name)[..5] AS examples, "
+            "collect(DISTINCT e.created_by_source) AS sources ORDER BY entities DESC, name")
+
+    def apply_kind(self, name: str, target: str) -> int:
+        rows = self._run("MATCH (e:Entity {proposed_kind: $n}) SET e.kind = $t, e.proposed_kind = null "
+                         "RETURN count(e) AS c", n=name, t=target)
+        return rows[0]["c"]
 
     def source_ids_replacing(self, target_id: str) -> list[str]:
         rows = self._run("MATCH (s:Source {replaces: $id}) RETURN s.id AS id ORDER BY id", id=target_id)

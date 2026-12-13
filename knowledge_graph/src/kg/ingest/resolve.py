@@ -1,0 +1,220 @@
+"""Entity and attribute resolution: the same thing keeps one id (data-model.md, Entity).
+Order: exact key -> first name at the speaker's site -> full-text + vector candidates ->
+LLM judge (batched) -> create. Entities are written as they are resolved, one commit each, so
+the search indexes see them for the next mention."""
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date
+
+from kg.graph.ids import entity_id
+from kg.graph.models import Entity, Source
+from kg.graph.repository import GraphRepository
+from kg.ingest.kinds import Kinds
+from kg.ingest.judge import MentionCase, judge_attributes, judge_entities, source_context
+from kg.ingest.names import (ALL_EMPLOYEES, STRICT_KINDS, attribute_tokens, compatible, is_company_wide,
+                             kind_slug, name_key, normalise_attribute)
+from kg.llm.base import LLMProvider
+from kg.llm.embeddings import embed
+
+VECTOR_MIN = 0.55  # cosine; below this a candidate is noise and the judge is not asked
+CANDIDATES = 5
+_FIRST_PERSON = re.compile(r"\b(my|our|we|i|me|us|your|you)\b", re.I)
+_GROUP_WORDS = re.compile(r"\b(all|everyone|everybody|employees|office|team|department|staff)\b", re.I)
+
+
+def good_alias(name: str, kind: str) -> bool:
+    """Words that only point at something in one sentence are not names: "my hall", "we in the warehouse",
+    "dispatcher" for a person."""
+    if _FIRST_PERSON.search(name):
+        return False
+    return not (kind_slug(kind) == "person" and name[:1].islower())
+
+
+@dataclass
+class Mention:
+    name: str
+    kind: str
+    description: str = ""
+    aliases: tuple[str, ...] = ()
+    context: str = ""
+
+    @property
+    def key(self) -> str:
+        return name_key(self.name)
+
+    @property
+    def ref(self) -> tuple[str, str]:
+        kind = kind_slug(self.kind)
+        return (self.key, kind if kind in STRICT_KINDS else "*")
+
+    @property
+    def text(self) -> str:
+        return ". ".join(p for p in (self.name, ", ".join(self.aliases), self.description) if p)
+
+
+@dataclass
+class Resolver:
+    repo: GraphRepository
+    llm: LLMProvider
+    embed_fn: Callable[[list[str]], list[list[float]]] = embed
+    today: Callable[[], date] = date.today
+    created: list[str] = field(default_factory=list)
+    kinds: Kinds | None = None
+
+    def __post_init__(self):
+        self.kinds = self.kinds or Kinds(self.repo)
+
+    # ---- entities -------------------------------------------------------------------------
+    def resolve(self, mentions: list[Mention], source: Source) -> dict[tuple[str, str], Entity]:
+        unique: dict[tuple[str, str], Mention] = {}
+        for m in mentions:
+            if not m.key:
+                continue
+            seen = unique.get(m.ref)
+            if seen is None:
+                unique[m.ref] = Mention(m.name, m.kind, m.description, m.aliases, m.context)
+            else:
+                seen.description = seen.description or m.description
+                seen.aliases = tuple(dict.fromkeys([*seen.aliases, *m.aliases]))
+        todo = list(unique.values())
+        vectors = dict(zip((m.ref for m in todo), self.embed_fn([m.text for m in todo]) if todo else []))
+        out: dict[tuple[str, str], Entity] = {}
+        pending: list[tuple[Mention, list[Entity]]] = []
+        for m in todo:
+            found = self._exact(m) or self._person_at_site(m, source)
+            if found:
+                out[m.ref] = self._merge(found, m, source, vectors[m.ref])
+                continue
+            candidates = self._candidates(m, vectors[m.ref])
+            if candidates:
+                pending.append((m, candidates))
+            else:
+                out[m.ref] = self._create(m, source, vectors[m.ref])
+        if pending:
+            ctx = source_context(source)
+            cases = [MentionCase(m.name, m.kind, m.description, f"{ctx}; {m.context}".strip("; "), c)
+                     for m, c in pending]
+            for (m, candidates), answer in zip(pending, judge_entities(self.llm, cases)):
+                match = next((c for c in candidates if c.id == answer), None)
+                out[m.ref] = (self._merge(match, m, source, vectors[m.ref]) if match
+                              else self._create(m, source, vectors[m.ref]))
+        return out
+
+    def one(self, mention: Mention, source: Source) -> Entity:
+        return self.resolve([mention], source)[mention.ref]
+
+    def find(self, name: str, kinds: set[str]) -> Entity | None:
+        """Existing entity by exact key among the given kinds; never creates."""
+        return next((e for e in self.repo.find_entities_by_key(name_key(name)) if kind_slug(e.kind) in kinds), None)
+
+    def _exact(self, m: Mention) -> Entity | None:
+        for key in dict.fromkeys([m.key, *(name_key(a) for a in m.aliases)]):
+            found = [e for e in self.repo.find_entities_by_key(key) if compatible(e.kind, m.kind)]
+            if found:
+                return next((e for e in found if kind_slug(e.kind) == kind_slug(m.kind)), found[0])
+        return None
+
+    def _person_at_site(self, m: Mention, source: Source) -> Entity | None:
+        """"Tomasz" in a Munich source is the one Tomasz who works in Munich."""
+        if kind_slug(m.kind) != "person" or "-" in m.key or is_company_wide(source.location):
+            return None
+        site = self.find(source.location or "", {"location"})
+        people = self.repo.persons_at(site.id, m.key) if site else []
+        return people[0] if len(people) == 1 else None
+
+    def _candidates(self, m: Mention, vector: list[float]) -> list[Entity]:
+        scored: dict[str, tuple[float, Entity]] = {}
+        for e, score in self.repo.similar_entities(vector, CANDIDATES):
+            if score >= VECTOR_MIN and compatible(e.kind, m.kind):
+                scored[e.id] = (score, e)
+        for e, _ in self.repo.fulltext_entities(re.findall(r"\w+", m.name), CANDIDATES):
+            if compatible(e.kind, m.kind):
+                scored.setdefault(e.id, (VECTOR_MIN, e))
+        ranked = sorted(scored.values(), key=lambda p: -p[0])
+        return [e for _, e in ranked[:CANDIDATES]]
+
+    def _create(self, m: Mention, source: Source, vector: list[float]) -> Entity:
+        name = " ".join(m.name.split())
+        kind, proposed = self.kinds.normalise(m.kind)
+        entity = Entity(
+            id=entity_id(kind, name), kind=kind, proposed_kind=proposed, name=name,
+            aliases=[a for a in dict.fromkeys(m.aliases) if name_key(a) != m.key and good_alias(a, m.kind)],
+            description=m.description, created_at=self.today(), created_by_source=source.id,
+            changed_at=self.today(), changed_by_source=source.id, embedding=vector)
+        self.repo.upsert_entity(entity)
+        self.created.append(entity.id)
+        return entity
+
+    def _merge(self, entity: Entity, m: Mention, source: Source, vector: list[float]) -> Entity:
+        aliases = list(entity.aliases)
+        name = entity.name
+        known = set(entity.keys)
+        person = kind_slug(entity.kind) == "person"
+        if person:  # "Tomasz" becomes "Tomasz Wieczorek" once the full name is seen
+            if set(name_key(name).split("-")) < set(m.key.split("-")):
+                name = " ".join(m.name.split())
+        for n in [m.name, *m.aliases]:
+            first_name_only = person and "-" not in name_key(n) and "-" in name_key(name)
+            if (name_key(n) not in known and name_key(n) != name_key(name) and not first_name_only
+                    and good_alias(n, entity.kind)):
+                aliases.append(" ".join(n.split()))  # a bare first name is ambiguous: never an alias
+                known.add(name_key(n))
+        description = entity.description or m.description
+        kind, proposed = self.kinds.normalise(m.kind)
+        better_kind = entity.kind == "thing" and kind != "thing" and proposed is None
+        if name == entity.name and aliases == entity.aliases and description == entity.description and not better_kind:
+            return entity
+        updated = entity.model_copy(update=dict(
+            kind=kind if better_kind else entity.kind, proposed_kind=None if better_kind else entity.proposed_kind,
+            name=name, aliases=list(dict.fromkeys(aliases)), description=description,
+            changed_at=self.today(), changed_by_source=source.id))
+        updated = Entity(**updated.model_dump())
+        updated.embedding = self.embed_fn([Mention(updated.name, updated.kind, updated.description,
+                                                   tuple(updated.aliases)).text])[0]
+        self.repo.upsert_entity(updated)
+        return updated
+
+    # ---- audiences (visible_to) and company roles ----------------------------------------------
+    def audience(self, name: str, source: Source) -> Entity:
+        """A role or group named in visible_to. Exact match only; unknown names become a group if
+        they read like one ("all employees", "Process Office"), else a role."""
+        found = self.find(name, {"role", "group"})
+        if found:
+            return found
+        kind = "group" if _GROUP_WORDS.search(name) else "role"
+        entity = self.one(Mention(name, kind), source)
+        if kind == "role":
+            self.ensure_company_role(entity, source)
+        return entity
+
+    def ensure_company_role(self, role: Entity, source: Source) -> None:
+        """Every role of the company is a member of "all employees" (ADR 0009)."""
+        everyone = self.find(ALL_EMPLOYEES, {"group"}) or self.one(Mention(ALL_EMPLOYEES, "group"), source)
+        self.repo.relate("Entity", role.id, "MEMBER_OF", "Entity", everyone.id, source_id=source.id)
+
+    # ---- attributes ---------------------------------------------------------------------------
+    def resolve_attributes(self, requests: list[tuple[str, str, str]]) -> dict[tuple[str, str], str]:
+        """(subject id, subject name, attribute) -> the spelling already used on that subject, if the
+        attribute means the same, else the normalised new spelling."""
+        out: dict[tuple[str, str], str] = {}
+        stored: dict[str, list[str]] = {}
+        pending: list[tuple[tuple[str, str], str, str, list[str]]] = []
+        for sid, sname, attr in dict.fromkeys(requests):
+            existing = stored.setdefault(sid, self.repo.attributes_of(sid))
+            norm = normalise_attribute(attr)
+            hit = (next((e for e in existing if normalise_attribute(e) == norm), None)
+                   or next((e for e in existing if attribute_tokens(e) == attribute_tokens(attr)), None))
+            if hit:
+                out[(sid, attr)] = hit
+            elif existing:
+                pending.append(((sid, attr), sname, norm, list(existing)))
+            else:
+                out[(sid, attr)] = norm
+                existing.append(norm)
+        if pending:
+            answers = judge_attributes(self.llm, [(s, n, ex) for _, s, n, ex in pending])
+            for ((sid, attr), _, norm, _), match in zip(pending, answers):
+                out[(sid, attr)] = match or norm
+        return out

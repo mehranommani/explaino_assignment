@@ -1,0 +1,119 @@
+"""Resolve everything an extraction names: subjects, scope, speakers, entities, relations,
+attributes. Writes entities and their plain relations; returns claims ready for the decision step."""
+
+from dataclasses import dataclass, field
+
+from kg.graph.ids import scope_key
+from kg.graph.models import Source
+from kg.ingest.names import ROLE_ATTRIBUTES, is_company_wide, kind_slug, normalise_attribute, split_role
+from kg.ingest.people import hold_role, register_source_people
+from kg.ingest.resolve import Mention, Resolver
+from kg.ingest.schemas import Claim, ExtractionResult, Relation
+
+# Kinds a relation fixes on its ends, whatever the model called them.
+RELATION_KINDS = {"HAS_ROLE": ("person", "role"), "MEMBER_OF": ("role", "group"), "APPLIES_AT": (None, "location")}
+OWNER_KINDS = {"role", "group"}  # who is responsible for something: a role or a department, never a thing
+
+
+@dataclass
+class ResolvedClaim:
+    claim: Claim
+    subject_id: str
+    attribute: str
+    location_id: str | None
+    condition_ids: list[str]
+    scope_key: str
+    scope: str  # readable label, e.g. "Hamburg · port container orders"
+    speaker_person_id: str | None
+    speaker_role_id: str | None
+
+
+@dataclass
+class ResolvedSource:
+    claims: list[ResolvedClaim] = field(default_factory=list)
+    relations_written: int = 0
+    entities_created: list[str] = field(default_factory=list)
+
+
+def role_claims_to_relations(claims: list[Claim]) -> tuple[list[Claim], list[Relation]]:
+    """"Aylin · role = Dispatch Team Lead" is who holds a role, not a fact to track."""
+    kept, relations = [], []
+    for c in claims:
+        if kind_slug(c.subject_kind) == "person" and normalise_attribute(c.attribute) in ROLE_ATTRIBUTES:
+            relations.append(Relation(from_name=c.subject_name, from_kind="person", relation="HAS_ROLE",
+                                      to_name=split_role(c.value)[0], to_kind="role", order=None,
+                                      passage=c.passage, chunk=c.chunk))
+        else:
+            kept.append(c)
+    return kept, relations
+
+
+def _rel_kinds(r: Relation) -> tuple[str, str]:
+    from_kind, to_kind = RELATION_KINDS.get(r.relation, (None, None))
+    return from_kind or r.from_kind, to_kind or r.to_kind
+
+
+def resolve_extraction(resolver: Resolver, source: Source, result: ExtractionResult) -> ResolvedSource:
+    people = register_source_people(resolver, source)
+    claims, role_relations = role_claims_to_relations(result.claims)
+    relations = [r for r in [*result.relations, *role_relations]
+                 if not (r.relation == "APPLIES_AT" and is_company_wide(r.to_name))
+                 and not (r.relation == "OWNED_BY" and kind_slug(r.to_kind) not in OWNER_KINDS)]
+    described = {e.name.casefold(): e for e in result.entities}
+
+    mentions: list[Mention] = []
+    for e in result.entities:
+        mentions.append(Mention(e.name, e.kind, e.description, tuple(e.aliases)))
+    for r in relations:
+        fk, tk = _rel_kinds(r)
+        mentions += [Mention(r.from_name, fk, context=r.passage), Mention(r.to_name, tk, context=r.passage)]
+    for c in claims:
+        d = described.get(c.subject_name.casefold())
+        mentions.append(Mention(c.subject_name, c.subject_kind, d.description if d else "",
+                                tuple(d.aliases) if d else (), context=c.passage))
+        if not is_company_wide(c.where):
+            mentions.append(Mention(c.where, "location", context=c.passage))
+        mentions += [Mention(w, "condition", context=c.passage) for w in c.for_what if w.strip()]
+        if c.speaker_person:
+            mentions.append(Mention(c.speaker_person, "person", context="speaker"))
+        if c.speaker_role:
+            mentions.append(Mention(split_role(c.speaker_role)[0], "role", context="speaker"))
+    found = resolver.resolve(mentions, source)
+
+    def ent(name: str, kind: str):
+        return found[Mention(name, kind).ref]
+
+    out = ResolvedSource()
+    for r in relations:
+        fk, tk = _rel_kinds(r)
+        a, b = ent(r.from_name, fk), ent(r.to_name, tk)
+        if a.id == b.id:
+            continue
+        if r.relation == "HAS_ROLE":
+            hold_role(resolver, a, b, source)
+        else:
+            props = {"order": r.order} if r.relation == "PART_OF" and r.order is not None else {}
+            if r.relation == "MEMBER_OF":
+                props = {"source_id": source.id}
+            resolver.repo.relate("Entity", a.id, r.relation, "Entity", b.id, **props)
+        if r.relation in ("HAS_ROLE", "OWNED_BY"):
+            resolver.ensure_company_role(b, source)
+        out.relations_written += 1
+
+    attrs = resolver.resolve_attributes(
+        [(ent(c.subject_name, c.subject_kind).id, c.subject_name, c.attribute) for c in claims])
+    for c in claims:
+        subject = ent(c.subject_name, c.subject_kind)
+        location = None if is_company_wide(c.where) else ent(c.where, "location")
+        conditions = [ent(w, "condition") for w in c.for_what if w.strip()]
+        key = scope_key(location.id if location else None, [x.id for x in conditions])
+        label = " · ".join([location.name if location else "company-wide", *(x.name for x in conditions)])
+        person = ent(c.speaker_person, "person") if c.speaker_person else people.author
+        role = (ent(split_role(c.speaker_role)[0], "role") if c.speaker_role else people.role)
+        out.claims.append(ResolvedClaim(
+            claim=c, subject_id=subject.id, attribute=attrs[(subject.id, c.attribute)],
+            location_id=location.id if location else None, condition_ids=[x.id for x in conditions],
+            scope_key=key, scope=label, speaker_person_id=person.id if person else None,
+            speaker_role_id=role.id if role else None))
+    out.entities_created = list(resolver.created)
+    return out

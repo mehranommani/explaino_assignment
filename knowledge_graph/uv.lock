@@ -773,6 +773,7 @@ dependencies = [
 dev = [
     { name = "fpdf2" },
     { name = "httpx" },
+    { name = "pillow" },
     { name = "pytest" },
 ]
 
@@ -793,6 +794,7 @@ requires-dist = [
 dev = [
     { name = "fpdf2", specifier = ">=2.9.0" },
     { name = "httpx", specifier = ">=0.27" },
+    { name = "pillow", specifier = ">=13.0.0" },
     { name = "pytest", specifier = ">=8" },
 ]
 
