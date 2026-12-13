@@ -5,14 +5,16 @@ from dataclasses import dataclass, field
 
 from kg.graph.ids import scope_key
 from kg.graph.models import Source
-from kg.ingest.names import ROLE_ATTRIBUTES, is_company_wide, kind_slug, normalise_attribute, split_role
+from kg.graph.vocabulary import Kind, Node, Rel
+from kg.ingest.lexicon import ROLE_ATTRIBUTES
+from kg.ingest.names import is_company_wide, kind_slug, normalise_attribute, split_role
 from kg.ingest.people import hold_role, register_source_people
 from kg.ingest.resolve import Mention, Resolver
 from kg.ingest.schemas import Claim, ExtractionResult, Relation
 
 # Kinds a relation fixes on its ends, whatever the model called them.
-RELATION_KINDS = {"HAS_ROLE": ("person", "role"), "MEMBER_OF": ("role", "group"), "APPLIES_AT": (None, "location")}
-OWNER_KINDS = {"role", "group"}  # who is responsible for something: a role or a department, never a thing
+RELATION_KINDS = {Rel.HAS_ROLE: (Kind.PERSON, Kind.ROLE), Rel.MEMBER_OF: (Kind.ROLE, Kind.GROUP), Rel.APPLIES_AT: (None, Kind.LOCATION)}
+OWNER_KINDS = {Kind.ROLE, Kind.GROUP}  # who is responsible for something: a role or a department, never a thing
 
 
 @dataclass
@@ -39,9 +41,9 @@ def role_claims_to_relations(claims: list[Claim]) -> tuple[list[Claim], list[Rel
     """"Aylin · role = Dispatch Team Lead" is who holds a role, not a fact to track."""
     kept, relations = [], []
     for c in claims:
-        if kind_slug(c.subject_kind) == "person" and normalise_attribute(c.attribute) in ROLE_ATTRIBUTES:
-            relations.append(Relation(from_name=c.subject_name, from_kind="person", relation="HAS_ROLE",
-                                      to_name=split_role(c.value)[0], to_kind="role", order=None,
+        if kind_slug(c.subject_kind) == Kind.PERSON and normalise_attribute(c.attribute) in ROLE_ATTRIBUTES:
+            relations.append(Relation(from_name=c.subject_name, from_kind=Kind.PERSON, relation=Rel.HAS_ROLE,
+                                      to_name=split_role(c.value)[0], to_kind=Kind.ROLE, order=None,
                                       passage=c.passage, chunk=c.chunk))
         else:
             kept.append(c)
@@ -57,8 +59,8 @@ def resolve_extraction(resolver: Resolver, source: Source, result: ExtractionRes
     people = register_source_people(resolver, source)
     claims, role_relations = role_claims_to_relations(result.claims)
     relations = [r for r in [*result.relations, *role_relations]
-                 if not (r.relation == "APPLIES_AT" and is_company_wide(r.to_name))
-                 and not (r.relation == "OWNED_BY" and kind_slug(r.to_kind) not in OWNER_KINDS)]
+                 if not (r.relation == Rel.APPLIES_AT and is_company_wide(r.to_name))
+                 and not (r.relation == Rel.OWNED_BY and kind_slug(r.to_kind) not in OWNER_KINDS)]
     described = {e.name.casefold(): e for e in result.entities}
 
     mentions: list[Mention] = []
@@ -72,12 +74,12 @@ def resolve_extraction(resolver: Resolver, source: Source, result: ExtractionRes
         mentions.append(Mention(c.subject_name, c.subject_kind, d.description if d else "",
                                 tuple(d.aliases) if d else (), context=c.passage))
         if not is_company_wide(c.where):
-            mentions.append(Mention(c.where, "location", context=c.passage))
-        mentions += [Mention(w, "condition", context=c.passage) for w in c.for_what if w.strip()]
+            mentions.append(Mention(c.where, Kind.LOCATION, context=c.passage))
+        mentions += [Mention(w, Kind.CONDITION, context=c.passage) for w in c.for_what if w.strip()]
         if c.speaker_person:
-            mentions.append(Mention(c.speaker_person, "person", context="speaker"))
+            mentions.append(Mention(c.speaker_person, Kind.PERSON, context="speaker"))
         if c.speaker_role:
-            mentions.append(Mention(split_role(c.speaker_role)[0], "role", context="speaker"))
+            mentions.append(Mention(split_role(c.speaker_role)[0], Kind.ROLE, context="speaker"))
     found = resolver.resolve(mentions, source)
 
     def ent(name: str, kind: str):
@@ -89,14 +91,14 @@ def resolve_extraction(resolver: Resolver, source: Source, result: ExtractionRes
         a, b = ent(r.from_name, fk), ent(r.to_name, tk)
         if a.id == b.id:
             continue
-        if r.relation == "HAS_ROLE":
+        if r.relation == Rel.HAS_ROLE:
             hold_role(resolver, a, b, source)
         else:
             props = {"order": r.order} if r.relation == "PART_OF" and r.order is not None else {}
-            if r.relation == "MEMBER_OF":
+            if r.relation == Rel.MEMBER_OF:
                 props = {"source_id": source.id}
-            resolver.repo.relate("Entity", a.id, r.relation, "Entity", b.id, **props)
-        if r.relation in ("HAS_ROLE", "OWNED_BY"):
+            resolver.repo.relate(Node.ENTITY, a.id, r.relation, Node.ENTITY, b.id, **props)
+        if r.relation in (Rel.HAS_ROLE, Rel.OWNED_BY):
             resolver.ensure_company_role(b, source)
         out.relations_written += 1
 
@@ -104,12 +106,12 @@ def resolve_extraction(resolver: Resolver, source: Source, result: ExtractionRes
         [(ent(c.subject_name, c.subject_kind).id, c.subject_name, c.attribute) for c in claims])
     for c in claims:
         subject = ent(c.subject_name, c.subject_kind)
-        location = None if is_company_wide(c.where) else ent(c.where, "location")
-        conditions = [ent(w, "condition") for w in c.for_what if w.strip()]
+        location = None if is_company_wide(c.where) else ent(c.where, Kind.LOCATION)
+        conditions = [ent(w, Kind.CONDITION) for w in c.for_what if w.strip()]
         key = scope_key(location.id if location else None, [x.id for x in conditions])
         label = " · ".join([location.name if location else "company-wide", *(x.name for x in conditions)])
-        person = ent(c.speaker_person, "person") if c.speaker_person else people.author
-        role = (ent(split_role(c.speaker_role)[0], "role") if c.speaker_role else people.role)
+        person = ent(c.speaker_person, Kind.PERSON) if c.speaker_person else people.author
+        role = (ent(split_role(c.speaker_role)[0], Kind.ROLE) if c.speaker_role else people.role)
         out.claims.append(ResolvedClaim(
             claim=c, subject_id=subject.id, attribute=attrs[(subject.id, c.attribute)],
             location_id=location.id if location else None, condition_ids=[x.id for x in conditions],

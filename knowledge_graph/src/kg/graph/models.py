@@ -3,10 +3,11 @@
 import datetime as dt
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from kg.graph.vocabulary import FactStatus
 
 FactKind = Literal["rule", "practice"]
-Status = Literal["valid", "superseded", "disputed", "proposed", "ended"]
 Precision = Literal["day", "month", "year", "unknown"]
 ApprovalState = Literal["not_required", "pending", "approved", "rejected"]
 
@@ -34,6 +35,8 @@ class Entity(BaseModel):
 
 
 class Fact(BaseModel):
+    model_config = ConfigDict(use_enum_values=True)
+
     id: str
     kind: FactKind
     statement: str
@@ -41,7 +44,7 @@ class Fact(BaseModel):
     value: str
     value_type: str = "text"
     scope: str = "company-wide"
-    status: Status
+    status: FactStatus
     valid_from: dt.date | None = None
     valid_from_precision: Precision = "unknown"
     valid_from_phrase: str | None = None

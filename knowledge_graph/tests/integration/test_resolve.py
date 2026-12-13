@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from kg.graph.models import Entity, Fact, Source
+from kg.graph.models import Fact, Source
 from kg.ingest import resolve as resolve_module
 from kg.ingest.extract import ExtractionResult
 from kg.ingest.people import register_source_people
@@ -179,7 +179,7 @@ def test_resolve_extraction_end_to_end_and_idempotent(make, repo, judged):
     rc = first.claims[0]
     assert len(first.claims) == 1  # the role claim became HAS_ROLE
     assert rc.attribute == "freeze time" and rc.scope == "ZZ Test Hamburg · ZZ Test port orders"
-    assert rc.scope_key == f"ent:location:zz-test-hamburg|ent:condition:zz-test-port-orders"
+    assert rc.scope_key == "ent:location:zz-test-hamburg|ent:condition:zz-test-port-orders"
     assert (rc.speaker_person_id, rc.speaker_role_id) == ("ent:person:zz-test-felix", "ent:role:zz-test-dispatcher")
     subj = repo.read("Entity", rc.subject_id)
     assert {(e["type"], e["id"]) for e in subj["out"]} == {("PART_OF", "ent:process:zz-test-route-planning"),

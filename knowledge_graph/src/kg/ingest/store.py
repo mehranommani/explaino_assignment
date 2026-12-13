@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 
 from kg.graph.repository import GraphRepository
+from kg.graph.vocabulary import Node, Rel
 from kg.ingest.parse import ParsedSource
 
 
@@ -22,7 +23,7 @@ def store_source(repo: GraphRepository, parsed: ParsedSource) -> StoreOutcome:
     repo.upsert_source(source)
     # Either order of arrival: this one replaces an earlier source, or a later one replaces this.
     if source.replaces and repo.get_source(source.replaces):
-        repo.relate("Source", source.id, "REPLACES", "Source", source.replaces)
+        repo.relate(Node.SOURCE, source.id, Rel.REPLACES, Node.SOURCE, source.replaces)
     for newer in repo.source_ids_replacing(source.id):
-        repo.relate("Source", newer, "REPLACES", "Source", source.id)
+        repo.relate(Node.SOURCE, newer, Rel.REPLACES, Node.SOURCE, source.id)
     return StoreOutcome.CHANGED if existing else StoreOutcome.NEW

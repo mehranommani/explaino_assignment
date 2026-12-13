@@ -1,4 +1,3 @@
-import pytest
 
 from kg.graph.models import Entity
 from kg.ingest.judge import MentionCase, judge_attributes, judge_entities

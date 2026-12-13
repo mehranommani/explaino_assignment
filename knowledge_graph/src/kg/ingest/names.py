@@ -3,11 +3,11 @@
 import re
 
 from kg.graph.ids import slug
+from kg.graph.vocabulary import Kind
+from kg.ingest.lexicon import COMPANY_WIDE_WORDS
 
-STRICT_KINDS = {"location", "role", "person", "group"}  # never merged with another kind
+STRICT_KINDS = {Kind.LOCATION, Kind.ROLE, Kind.PERSON, Kind.GROUP}  # never merged with another kind
 ALL_EMPLOYEES = "all employees"
-ROLE_ATTRIBUTES = {"role", "has role", "position", "job title", "title", "function", "job"}
-COMPANY_WIDE_WORDS = {"", "company-wide", "company wide", "companywide", "all locations", "everywhere", "all sites"}
 _TITLES = {"dr", "prof", "herr", "frau", "mr", "mrs", "ms"}
 _PAREN = re.compile(r"^(.*?)\s*\((.*)\)\s*$")
 
@@ -21,7 +21,7 @@ def name_key(name: str) -> str:
 
 
 def kind_slug(kind: str) -> str:
-    return slug(kind).replace("-", "_") or "thing"
+    return slug(kind).replace("-", "_") or Kind.THING
 
 
 def compatible(a: str, b: str) -> bool:

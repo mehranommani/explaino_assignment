@@ -8,17 +8,18 @@ from typing import Any
 from neo4j import Driver
 
 from kg.graph.models import Entity, Fact, Source
+from kg.graph.vocabulary import FactStatus, Node, Rel
 
-MODELS = {"Entity": Entity, "Fact": Fact, "Source": Source}
+MODELS = {Node.ENTITY: Entity, Node.FACT: Fact, Node.SOURCE: Source}
 
 # (from label, to label) -> allowed relationship types, as in data-model.md.
-RELATIONSHIPS: dict[tuple[str, str], set[str]] = {
-    ("Fact", "Entity"): {"ABOUT", "APPLIES_AT", "APPLIES_TO", "BASED_ON", "DEPENDS_ON"},
-    ("Fact", "Source"): {"STATED_IN"},
-    ("Fact", "Fact"): {"REPLACES", "EXCEPTION_TO", "CONFLICTS_WITH", "DEVIATES_FROM", "DEPENDS_ON"},
-    ("Entity", "Entity"): {"PART_OF", "OWNED_BY", "APPLIES_AT", "HAS_ROLE", "MEMBER_OF", "DEPENDS_ON"},
-    ("Source", "Source"): {"REPLACES"},
-    ("Source", "Entity"): {"VISIBLE_TO"},
+RELATIONSHIPS: dict[tuple[Node, Node], set[Rel]] = {
+    (Node.FACT, Node.ENTITY): {Rel.ABOUT, Rel.APPLIES_AT, Rel.APPLIES_TO, Rel.BASED_ON, Rel.DEPENDS_ON},
+    (Node.FACT, Node.SOURCE): {Rel.STATED_IN},
+    (Node.FACT, Node.FACT): {Rel.REPLACES, Rel.EXCEPTION_TO, Rel.CONFLICTS_WITH, Rel.DEVIATES_FROM, Rel.DEPENDS_ON},
+    (Node.ENTITY, Node.ENTITY): {Rel.PART_OF, Rel.OWNED_BY, Rel.APPLIES_AT, Rel.HAS_ROLE, Rel.MEMBER_OF, Rel.DEPENDS_ON},
+    (Node.SOURCE, Node.SOURCE): {Rel.REPLACES},
+    (Node.SOURCE, Node.ENTITY): {Rel.VISIBLE_TO},
 }
 
 
@@ -89,16 +90,16 @@ class GraphRepository:
         return MODELS[label](**_props(rows[0]["n"])) if rows else None
 
     def get_entity(self, node_id: str) -> Entity | None:
-        return self._get("Entity", node_id)
+        return self._get(Node.ENTITY, node_id)
 
     def get_fact(self, node_id: str) -> Fact | None:
-        return self._get("Fact", node_id)
+        return self._get(Node.FACT, node_id)
 
     def get_source(self, node_id: str) -> Source | None:
-        return self._get("Source", node_id)
+        return self._get(Node.SOURCE, node_id)
 
     def find_entities_by_key(self, key: str) -> list[Entity]:
-        rows = self._run("MATCH (n:Entity) WHERE $key IN n.keys RETURN n ORDER BY n.id", key=key)
+        rows = self._run(f"MATCH (n:{Node.ENTITY}) WHERE $key IN n.keys RETURN n ORDER BY n.id", key=key)
         return [Entity(**_props(r["n"])) for r in rows]
 
     def fulltext_entities(self, words: list[str], limit: int = 5) -> list[tuple[Entity, float]]:
@@ -116,42 +117,57 @@ class GraphRepository:
                          "YIELD node, score RETURN node AS n, score", v=vector, limit=limit)
         return [(Entity(**_props(r["n"])), r["score"]) for r in rows]
 
-    def persons_at(self, location_id: str, token: str) -> list[Entity]:
-        """Persons who work at a location and have `token` as a whole word of their name."""
+    def entities_at(self, kind: str, location_id: str, token: str) -> list[Entity]:
+        """Entities of a kind linked to a location whose name has `token` as a whole word."""
         rows = self._run(
-            "MATCH (p:Entity {kind: 'person'})-[:APPLIES_AT]->(:Entity {id: $loc}) "
+            f"MATCH (p:{Node.ENTITY} {{kind: $kind}})-[:{Rel.APPLIES_AT}]->(:{Node.ENTITY} {{id: $loc}}) "
             "WHERE any(k IN p.keys WHERE k = $t OR k STARTS WITH $t + '-' OR k ENDS WITH '-' + $t "
-            "OR k CONTAINS '-' + $t + '-') RETURN p AS n ORDER BY p.id", loc=location_id, t=token)
+            "OR k CONTAINS '-' + $t + '-') RETURN p AS n ORDER BY p.id", kind=kind, loc=location_id, t=token)
         return [Entity(**_props(r["n"])) for r in rows]
 
     def attributes_of(self, subject_id: str) -> list[str]:
-        rows = self._run("MATCH (f:Fact)-[:ABOUT]->(:Entity {id: $id}) "
+        rows = self._run(f"MATCH (f:{Node.FACT})-[:{Rel.ABOUT}]->(:{Node.ENTITY} {{id: $id}}) "
                          "RETURN DISTINCT f.attribute AS a ORDER BY a", id=subject_id)
         return [r["a"] for r in rows]
 
+    def facts_about(self, entity_id: str, on_date,
+                    statuses: tuple[str, ...] = (FactStatus.VALID, FactStatus.SUPERSEDED)) -> list[Fact]:
+        """Facts about an entity that held on a date (open ends count as unbounded)."""
+        rows = self._run(
+            f"MATCH (f:{Node.FACT})-[:{Rel.ABOUT}]->(:{Node.ENTITY} {{id: $id}}) WHERE f.status IN $st "
+            "AND (f.valid_from IS NULL OR f.valid_from <= $d) AND (f.valid_to IS NULL OR f.valid_to >= $d) "
+            "RETURN f AS n ORDER BY f.id", id=entity_id, st=[str(s) for s in statuses], d=on_date)
+        return [Fact(**_props(r["n"])) for r in rows]
+
+    def group_ids_of(self, entity_id: str) -> list[str]:
+        rows = self._run(f"MATCH (:{Node.ENTITY} {{id: $id}})-[:{Rel.MEMBER_OF}]->(g:{Node.ENTITY}) RETURN g.id AS id",
+                         id=entity_id)
+        return [r["id"] for r in rows]
+
     def kind_decisions(self) -> list[dict]:
-        return self._run("MATCH (d:KindDecision) RETURN d.name AS name, d.target AS target, "
+        return self._run(f"MATCH (d:{Node.KIND_DECISION}) RETURN d.name AS name, d.target AS target, "
                          "coalesce(d.definition, '') AS definition ORDER BY name")
 
     def decide_kind(self, name: str, target: str, definition: str) -> None:
-        self._run("MERGE (d:KindDecision {name: $n}) SET d.target = $t, d.definition = $d", n=name, t=target, d=definition)
+        self._run(f"MERGE (d:{Node.KIND_DECISION} {{name: $n}}) SET d.target = $t, d.definition = $d",
+                  n=name, t=target, d=definition)
 
     def pending_kinds(self) -> list[dict]:
         return self._run(
-            "MATCH (e:Entity) WHERE e.proposed_kind IS NOT NULL "
+            f"MATCH (e:{Node.ENTITY}) WHERE e.proposed_kind IS NOT NULL "
             "RETURN e.proposed_kind AS name, count(e) AS entities, collect(e.name)[..5] AS examples, "
             "collect(DISTINCT e.created_by_source) AS sources ORDER BY entities DESC, name")
 
     def apply_kind(self, name: str, target: str) -> int:
-        rows = self._run("MATCH (e:Entity {proposed_kind: $n}) SET e.kind = $t, e.proposed_kind = null "
+        rows = self._run(f"MATCH (e:{Node.ENTITY} {{proposed_kind: $n}}) SET e.kind = $t, e.proposed_kind = null "
                          "RETURN count(e) AS c", n=name, t=target)
         return rows[0]["c"]
 
     def source_ids_replacing(self, target_id: str) -> list[str]:
-        rows = self._run("MATCH (s:Source {replaces: $id}) RETURN s.id AS id ORDER BY id", id=target_id)
+        rows = self._run(f"MATCH (s:{Node.SOURCE} {{replaces: $id}}) RETURN s.id AS id ORDER BY id", id=target_id)
         return [r["id"] for r in rows]
 
-    def relate(self, from_label: str, from_id: str, rel: str, to_label: str, to_id: str, **props: Any) -> None:
+    def relate(self, from_label: Node, from_id: str, rel: Rel, to_label: Node, to_id: str, **props: Any) -> None:
         if rel not in RELATIONSHIPS.get((from_label, to_label), set()):
             raise GraphError(f"{from_label} -[{rel}]-> {to_label} is not in the data model")
         rows = self._run(
@@ -162,7 +178,7 @@ class GraphRepository:
         if not rows or rows[0]["n"] == 0:
             raise GraphError(f"cannot relate {from_id} to {to_id}: a node is missing")
 
-    def traverse(self, label: str, node_id: str, rel: str, direction: str = "out") -> list[dict]:
+    def traverse(self, label: Node, node_id: str, rel: Rel, direction: str = "out") -> list[dict]:
         """Neighbours over one relationship type. direction "in" reads it backwards,
         e.g. REPLACES in = "replaced by", DEPENDS_ON in = "affects"."""
         if direction not in ("out", "in"):
@@ -177,7 +193,7 @@ class GraphRepository:
         )
         return [{"label": r["label"], "id": r["id"], "rel": _props(r["rel"])} for r in rows]
 
-    def read(self, label: str, node_id: str) -> dict | None:
+    def read(self, label: Node, node_id: str) -> dict | None:
         """The node with every relationship in both directions."""
         node = self._get(label, node_id)
         if node is None:

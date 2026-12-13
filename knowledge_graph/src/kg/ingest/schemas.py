@@ -34,6 +34,7 @@ class ExtractedClaim(BaseModel):
     precision: Precision
     decision_refs: list[str]
     change_type: ChangeType
+    principle: str
     depends_on: list[str]
     passage: str
     confidence: float
