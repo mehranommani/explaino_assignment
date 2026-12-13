@@ -10,9 +10,15 @@ from typing import Literal
 
 from kg.graph.ids import fact_id
 from kg.graph.models import Entity, Fact, Source
-from kg.graph.vocabulary import FactStatus, Kind, Node, Rel
 from kg.graph.repository import GraphRepository
-from kg.ingest.names import attribute_tokens, kind_slug, name_key, normalise_attribute, split_role
+from kg.graph.vocabulary import FactStatus, Kind, Node, Rel
+from kg.ingest.names import (
+    attribute_tokens,
+    kind_slug,
+    name_key,
+    normalise_attribute,
+    split_role,
+)
 from kg.ingest.resolve import Resolver
 from kg.ingest.resolve_source import ResolvedClaim
 
@@ -25,8 +31,8 @@ OWN_LOCATION = "limited to own location"
 ATTRIBUTES = (CHANGED_BY, PROPOSED_BY, APPROVED_BY, CHANGED_VIA, OWN_LOCATION)
 VIA = ("decision note", "explicit statement", "approved document version", "change request")
 _YES = {"yes", "true", "1"}
-_DECISION_NOTE = re.compile(r"^LOG-\d{4}-\d+", re.I)
-_CHANGE_REQUEST = re.compile(r"^CR-\d{4}-\d+", re.I)
+_DECISION_NOTE = re.compile(r"^LOG-\d{4}-\d+", re.IGNORECASE)
+_CHANGE_REQUEST = re.compile(r"^CR-\d{4}-\d+", re.IGNORECASE)
 
 Result = Literal["allowed", "needs_approval", "not_allowed", "no_policy"]
 
@@ -86,7 +92,8 @@ def policy_fact(rc: ResolvedClaim, source: Source, today: date, value: str | Non
     start = source.effective_from or source.date
     return Fact(
         id=fact_id(rc.subject_id, attribute, rc.scope_key, value, "rule"), kind="rule", statement=c.statement,
-        attribute=attribute, value=" ".join(value.split()), scope=rc.scope, status=FactStatus.VALID,
+        attribute=attribute, value=" ".join(value.split()), subject_id=rc.subject_id,
+        scope=rc.scope, scope_key=rc.scope_key, status=FactStatus.VALID,
         valid_from=start, valid_from_precision="day" if start else "unknown",
         recorded_on=today, stated_by_person=c.speaker_person, stated_by_role=c.speaker_role,
         authority=f"governance stated in {source.id}", authority_rule=c.principle.strip() or None,

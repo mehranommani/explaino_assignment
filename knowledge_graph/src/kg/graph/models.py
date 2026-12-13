@@ -43,7 +43,9 @@ class Fact(BaseModel):
     attribute: str
     value: str
     value_type: str = "text"
+    subject_id: str = ""
     scope: str = "company-wide"
+    scope_key: str = "company-wide"
     status: FactStatus
     valid_from: dt.date | None = None
     valid_from_precision: Precision = "unknown"

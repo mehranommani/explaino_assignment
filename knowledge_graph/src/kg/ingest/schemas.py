@@ -9,6 +9,7 @@ from pydantic import BaseModel
 StatementType = Literal["rule", "practice", "example", "counterfactual", "anecdote", "small_talk", "commentary"]
 RuleClass = Literal["company-wide rule", "location exception", "internal warehouse procedure",
                     "process document content", "described practice", "governance policy"]
+LOCATION_EXCEPTION = "location exception"
 ChangeType = Literal["states", "changes", "ends", "proposes", "approves", "confirms_unchanged"]
 Precision = Literal["day", "month", "year", "unknown"]
 RelationType = Literal["PART_OF", "OWNED_BY", "HAS_ROLE", "MEMBER_OF", "APPLIES_AT"]

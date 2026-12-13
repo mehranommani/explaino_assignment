@@ -1,8 +1,15 @@
 
 from kg.graph.models import Entity
 from kg.ingest.judge import MentionCase, judge_attributes, judge_entities
-from kg.ingest.names import (attribute_tokens, compatible, is_company_wide, name_key, normalise_attribute,
-                             split_person, split_role)
+from kg.ingest.names import (
+    attribute_tokens,
+    compatible,
+    is_company_wide,
+    name_key,
+    normalise_attribute,
+    split_person,
+    split_role,
+)
 from kg.ingest.resolve_source import role_claims_to_relations
 from kg.llm.fake import FakeProvider
 from tests.helpers import gated

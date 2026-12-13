@@ -104,7 +104,7 @@ def from_json(payload: dict) -> ParsedSource:
     return _build(payload, content, images)
 
 
-_FRONT = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?(.*)\Z", re.S)
+_FRONT = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?(.*)\Z", re.DOTALL)
 
 
 def from_markdown(text: str, defaults: dict | None = None) -> ParsedSource:

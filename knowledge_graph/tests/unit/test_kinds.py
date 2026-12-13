@@ -1,8 +1,8 @@
 import pytest
 
+from kg.graph.models import Source
 from kg.ingest.gate import Gate
 from kg.ingest.kinds import FIXED, Kinds
-from kg.graph.models import Source
 from kg.ingest.schemas import ChunkExtraction
 from tests.helpers import claim
 

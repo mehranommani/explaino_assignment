@@ -139,6 +139,15 @@ class GraphRepository:
             "RETURN f AS n ORDER BY f.id", id=entity_id, st=[str(s) for s in statuses], d=on_date)
         return [Fact(**_props(r["n"])) for r in rows]
 
+    def facts_about_subject(self, subject_id: str) -> list[Fact]:
+        rows = self._run(f"MATCH (f:{Node.FACT} {{subject_id: $id}}) RETURN f AS n ORDER BY f.id", id=subject_id)
+        return [Fact(**_props(r["n"])) for r in rows]
+
+    def proposed_by_ref(self, refs: list[str]) -> list[Fact]:
+        rows = self._run(f"MATCH (f:{Node.FACT}) WHERE f.status = $s AND f.approval_ref IN $refs "
+                         "RETURN f AS n ORDER BY f.id", s=str(FactStatus.PROPOSED), refs=refs)
+        return [Fact(**_props(r["n"])) for r in rows]
+
     def group_ids_of(self, entity_id: str) -> list[str]:
         rows = self._run(f"MATCH (:{Node.ENTITY} {{id: $id}})-[:{Rel.MEMBER_OF}]->(g:{Node.ENTITY}) RETURN g.id AS id",
                          id=entity_id)

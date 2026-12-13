@@ -14,6 +14,7 @@ class SourcePeople:
     author: Entity | None = None
     role: Entity | None = None
     location: Entity | None = None
+    approver_role: Entity | None = None
 
 
 def _role_with_group(resolver: Resolver, text: str, source: Source) -> Entity:
@@ -65,8 +66,10 @@ def register_source_people(resolver: Resolver, source: Source) -> SourcePeople:
         name, role_text = split_person(source.approved_by)
         if role_text:
             _person_with_role(resolver, source.approved_by, source, None)
+            out.approver_role = resolver.find(split_role(role_text)[0], {Kind.ROLE})
         else:
             role = resolver.find(name, {Kind.ROLE})
             if role:
                 resolver.ensure_company_role(role, source)
+                out.approver_role = role
     return out

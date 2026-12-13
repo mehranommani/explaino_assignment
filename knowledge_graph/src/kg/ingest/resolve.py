@@ -12,17 +12,30 @@ from kg.graph.ids import entity_id
 from kg.graph.models import Entity, Source
 from kg.graph.repository import GraphRepository
 from kg.graph.vocabulary import Kind, Node, Rel
+from kg.ingest.judge import (
+    MentionCase,
+    judge_attributes,
+    judge_entities,
+    source_context,
+)
 from kg.ingest.kinds import Kinds
 from kg.ingest.lexicon import GROUP_WORDS
-from kg.ingest.judge import MentionCase, judge_attributes, judge_entities, source_context
-from kg.ingest.names import (ALL_EMPLOYEES, STRICT_KINDS, attribute_tokens, compatible, is_company_wide,
-                             kind_slug, name_key, normalise_attribute)
+from kg.ingest.names import (
+    ALL_EMPLOYEES,
+    STRICT_KINDS,
+    attribute_tokens,
+    compatible,
+    is_company_wide,
+    kind_slug,
+    name_key,
+    normalise_attribute,
+)
 from kg.llm.base import LLMProvider
 from kg.llm.embeddings import embed
 
 VECTOR_MIN = 0.55  # cosine; below this a candidate is noise and the judge is not asked
 CANDIDATES = 5
-_FIRST_PERSON = re.compile(r"\b(my|our|we|i|me|us|your|you)\b", re.I)
+_FIRST_PERSON = re.compile(r"\b(my|our|we|i|me|us|your|you)\b", re.IGNORECASE)
 
 
 def good_alias(name: str, kind: str) -> bool:

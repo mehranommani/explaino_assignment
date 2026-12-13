@@ -70,10 +70,9 @@ def test_missing_node_reads_as_none_and_unknown_relationship_is_refused(repo, tr
 def test_transaction_rolls_back_on_error(repo, track):
     e = ent("step", "Rollback")
     track(e.id)
-    with pytest.raises(RuntimeError):
-        with repo.transaction() as tx:
-            tx.upsert_entity(e)
-            raise RuntimeError("boom")
+    with pytest.raises(RuntimeError), repo.transaction() as tx:
+        tx.upsert_entity(e)
+        raise RuntimeError("boom")
     assert repo.get_entity(e.id) is None
     with repo.transaction() as tx:
         tx.upsert_entity(e)

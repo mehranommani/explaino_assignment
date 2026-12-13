@@ -5,9 +5,14 @@ from pathlib import Path
 
 from kg.graph.models import Fact
 from kg.graph.repository import RELATIONSHIPS
-from kg.graph.vocabulary import FactStatus, Kind, Node, Rel
+from kg.graph.vocabulary import FactStatus, Kind, Rel
 from kg.ingest.kinds import CORE, FIXED, GENERIC
-from kg.ingest.lexicon import COMPANY_WIDE, COMPANY_WIDE_WORDS, GROUP_WORDS, ROLE_ATTRIBUTES
+from kg.ingest.lexicon import (
+    COMPANY_WIDE,
+    COMPANY_WIDE_WORDS,
+    GROUP_WORDS,
+    ROLE_ATTRIBUTES,
+)
 from kg.ingest.names import STRICT_KINDS, is_company_wide
 from kg.ingest.prompts import SYSTEM
 from kg.ingest.schemas import RelationType, RuleClass

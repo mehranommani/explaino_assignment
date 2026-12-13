@@ -7,8 +7,15 @@ import unicodedata
 from kg.graph.models import Source
 from kg.graph.vocabulary import Rel
 from kg.ingest.kinds import FIXED
-from kg.ingest.schemas import (ChunkExtraction, Claim, DroppedStatement, ExtractedEntity, ExtractedClaim,
-                               ExtractedRelation, Relation)
+from kg.ingest.schemas import (
+    ChunkExtraction,
+    Claim,
+    DroppedStatement,
+    ExtractedClaim,
+    ExtractedEntity,
+    ExtractedRelation,
+    Relation,
+)
 
 DROP_TYPES = {"example", "counterfactual", "anecdote", "small_talk", "commentary"}
 IMAGE_CONFIDENCE_CAP = 0.6

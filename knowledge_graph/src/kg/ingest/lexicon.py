@@ -9,4 +9,4 @@ COMPANY_WIDE_WORDS = {"", COMPANY_WIDE, "company wide", "companywide", "all loca
 ROLE_ATTRIBUTES = {"role", "has role", "position", "job title", "title", "function", "job",
                    "rolle", "funktion", "stelle", "position im unternehmen"}
 GROUP_WORDS = re.compile(r"\b(all|everyone|everybody|employees|office|team|department|staff|"
-                         r"alle|mitarbeiter|belegschaft|abteilung|büro|bereich)\b", re.I)
+                         r"alle|mitarbeiter|belegschaft|abteilung|büro|bereich)\b", re.IGNORECASE)

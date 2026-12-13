@@ -28,6 +28,8 @@ class ResolvedClaim:
     scope: str  # readable label, e.g. "Hamburg · port container orders"
     speaker_person_id: str | None
     speaker_role_id: str | None
+    authority_role_id: str | None = None  # whose authority counts: the approver of an approved document, else the speaker
+    speaker_location_id: str | None = None
 
 
 @dataclass
@@ -112,10 +114,14 @@ def resolve_extraction(resolver: Resolver, source: Source, result: ExtractionRes
         label = " · ".join([location.name if location else "company-wide", *(x.name for x in conditions)])
         person = ent(c.speaker_person, Kind.PERSON) if c.speaker_person else people.author
         role = (ent(split_role(c.speaker_role)[0], Kind.ROLE) if c.speaker_role else people.role)
+        approved = (source.status or "").casefold() == "approved" and people.approver_role
+        authority = people.approver_role if approved else role
         out.claims.append(ResolvedClaim(
             claim=c, subject_id=subject.id, attribute=attrs[(subject.id, c.attribute)],
             location_id=location.id if location else None, condition_ids=[x.id for x in conditions],
             scope_key=key, scope=label, speaker_person_id=person.id if person else None,
-            speaker_role_id=role.id if role else None))
+            speaker_role_id=role.id if role else None,
+            authority_role_id=authority.id if authority else None,
+            speaker_location_id=people.location.id if people.location else None))
     out.entities_created = list(resolver.created)
     return out

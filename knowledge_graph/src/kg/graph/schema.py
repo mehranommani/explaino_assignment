@@ -11,6 +11,8 @@ STATEMENTS = [
     f"CREATE CONSTRAINT source_id IF NOT EXISTS FOR (n:{Node.SOURCE}) REQUIRE n.id IS UNIQUE",
     f"CREATE CONSTRAINT kind_decision_name IF NOT EXISTS FOR (n:{Node.KIND_DECISION}) REQUIRE n.name IS UNIQUE",
     f"CREATE INDEX fact_attribute IF NOT EXISTS FOR (n:{Node.FACT}) ON (n.attribute)",
+    f"CREATE INDEX fact_subject IF NOT EXISTS FOR (n:{Node.FACT}) ON (n.subject_id)",
+    f"CREATE INDEX fact_approval_ref IF NOT EXISTS FOR (n:{Node.FACT}) ON (n.approval_ref)",
     f"CREATE INDEX fact_status IF NOT EXISTS FOR (n:{Node.FACT}) ON (n.status)",
     f"CREATE INDEX fact_kind IF NOT EXISTS FOR (n:{Node.FACT}) ON (n.kind)",
     f"CREATE INDEX entity_kind IF NOT EXISTS FOR (n:{Node.ENTITY}) ON (n.kind)",

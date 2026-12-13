@@ -1,8 +1,16 @@
 from datetime import date
 
 from kg.graph.models import Source
-from kg.ingest.policy import (ATTRIBUTES, GOVERNANCE, VIA, least_privilege, policy_attribute, policy_fact,
-                              valid_value, via_of)
+from kg.ingest.policy import (
+    ATTRIBUTES,
+    GOVERNANCE,
+    VIA,
+    least_privilege,
+    policy_attribute,
+    policy_fact,
+    valid_value,
+    via_of,
+)
 from kg.ingest.prompts import SYSTEM
 from kg.ingest.resolve_source import ResolvedClaim
 from tests.helpers import gated
