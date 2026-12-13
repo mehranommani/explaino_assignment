@@ -1,0 +1,196 @@
+from datetime import date
+
+import pytest
+
+from kg.graph.models import Entity, Fact, Source
+from kg.ingest import resolve as resolve_module
+from kg.ingest.extract import ExtractionResult
+from kg.ingest.people import register_source_people
+from kg.ingest.resolve import Mention, Resolver
+from kg.ingest.resolve_source import resolve_extraction
+from kg.ingest.schemas import ExtractedEntity, Relation
+from kg.llm.fake import FakeProvider
+from tests.helpers import gated
+
+pytestmark = pytest.mark.integration
+ALL = "ent:group:all-employees"
+
+
+@pytest.fixture
+def judged(monkeypatch):
+    """Replace the LLM judge by a rule; records what it was asked."""
+    calls: list[list[str]] = []
+    rule = {"fn": lambda case: None}
+
+    def fake(llm, cases):
+        calls.append([c.name for c in cases])
+        return [rule["fn"](c) for c in cases]
+
+    monkeypatch.setattr(resolve_module, "judge_entities", fake)
+    return calls, rule
+
+
+@pytest.fixture
+def cleanup(driver):
+    existed = {}
+    with driver.session() as s:
+        existed["all"] = s.run("MATCH (n {id: $id}) RETURN count(n) AS c", id=ALL).single()["c"] > 0
+    yield
+    with driver.session() as s:
+        s.run("MATCH (n) WHERE n.id CONTAINS 'zz-test' OR n.id CONTAINS 'zztest' DETACH DELETE n").consume()
+        if not existed["all"]:
+            s.run("MATCH (n {id: $id}) DETACH DELETE n", id=ALL).consume()
+
+
+@pytest.fixture
+def make(repo, cleanup, judged):
+    def build() -> Resolver:
+        return Resolver(repo, FakeProvider(), today=lambda: date(2026, 12, 13))
+    return build
+
+
+SRC = Source(id="ZZ-TEST-S", kind="interview_transcript", author="ZZ Test Felix", role="ZZ Test Dispatcher (ZZ Test Office)",
+             location="ZZ Test Munich", date=date(2026, 3, 10), extra={"interviewer": "ZZ Test Erika (ZZ Test Process Manager)"})
+
+
+def test_exact_match_by_name_alias_and_spelling_needs_no_llm(make, repo, judged):  # T-ING-02 (code part)
+    r = make()
+    first = r.one(Mention("ZZ Test Tour plan freeze", "step", aliases=("ZZ Test freeze",)), SRC)
+    for spelling in ("zz test freeze", "ZZ  Test Tour-plan freeze", "ZZ Test Tour plan freeze"):
+        assert make().one(Mention(spelling, "process"), SRC).id == first.id  # step vs process may be the same thing
+    assert judged[0] == []
+
+
+def test_new_name_for_a_known_thing_is_added_as_alias_and_marked_changed(make, repo, judged):  # T-GATE-07
+    calls, rule = judged
+    bridge = make().one(Mention("ZZ Test Koehlbrand bridge", "location", description="Bridge over the Elbe at the port"),
+                        SRC)
+    rule["fn"] = lambda case: case.candidates[0].id if "bridge" in case.name else None
+    got = make().one(Mention("ZZ Test that big bridge at the port", "location"),
+                     Source(id="ZZ-TEST-INT4", kind="interview_transcript"))
+    assert got.id == bridge.id and "ZZ Test that big bridge at the port" in got.aliases
+    stored = repo.get_entity(bridge.id)
+    assert stored.changed_by_source == "ZZ-TEST-INT4" and stored.created_by_source == "ZZ-TEST-S"
+    assert "ZZ Test that big bridge at the port" in stored.aliases and len(stored.embedding) == 384
+    assert make().one(Mention("ZZ Test that big bridge at the port", "location"), SRC).id == bridge.id  # now exact
+    assert len(calls) == 1
+
+
+def test_judge_says_no_creates_a_new_entity(make, judged):
+    calls, rule = judged
+    a = make().one(Mention("ZZ Test order cut-off", "rule"), SRC)
+    b = make().one(Mention("ZZ Test freight cut-off", "rule"), SRC)  # similar words, different thing
+    assert a.id != b.id and calls  # the judge was asked and said no
+
+
+def test_nothing_similar_creates_without_asking_the_judge(make, judged):
+    make().one(Mention("ZZ Test Qwxzvkp", "system"), SRC)
+    assert judged[0] == []
+
+
+def test_first_name_in_a_source_resolves_to_the_person_at_that_site(make, repo, judged):  # T-GATE-06
+    r = make()
+    munich = r.one(Mention("ZZ Test Munich", "location"), SRC)
+    lead = r.one(Mention("ZZTestTomasz Wieczorek", "person"), SRC)
+    role = r.one(Mention("ZZ Test Dispatch Team Lead", "role"), SRC)
+    repo.relate("Entity", lead.id, "APPLIES_AT", "Entity", munich.id)
+    repo.relate("Entity", lead.id, "HAS_ROLE", "Entity", role.id)
+    got = make().one(Mention("ZZTestTomasz", "person"), SRC)
+    assert got.id == lead.id and judged[0] == []
+    assert repo.traverse("Entity", got.id, "HAS_ROLE")[0]["id"] == role.id
+    stored = repo.get_entity(lead.id)
+    assert stored.name == "ZZTestTomasz Wieczorek"
+    other = Source(id="ZZ-TEST-O", kind="interview_transcript", location="ZZ Test Hamburg")
+    assert make().one(Mention("ZZTestTomasz", "person"), other).id != lead.id  # not at that site: no auto-match
+
+
+def test_full_name_replaces_a_first_name_only_entity(make, repo, judged):
+    judged[1]["fn"] = lambda case: case.candidates[0].id if case.kind == "person" else None
+    first = make().one(Mention("ZZTestMareike", "person"), SRC)
+    full = make().one(Mention("ZZTestMareike Tonnies", "person"), SRC)
+    assert full.id == first.id
+    stored = repo.get_entity(first.id)
+    assert stored.name == "ZZTestMareike Tonnies" and stored.aliases == []  # a bare first name is never an alias
+
+
+def test_metadata_people_roles_departments_and_all_employees(make, repo):  # T-PERM-14
+    r = make()
+    people = register_source_people(r, SRC)
+    assert people.author.name == "ZZ Test Felix" and people.role.name == "ZZ Test Dispatcher"
+    assert repo.traverse("Entity", people.author.id, "HAS_ROLE")[0]["rel"] == {"source_id": "ZZ-TEST-S", "since": date(2026, 3, 10)}
+    assert repo.traverse("Entity", people.author.id, "APPLIES_AT")[0]["id"] == people.location.id
+    groups = {n["id"]: repo.get_entity(n["id"]).name for n in repo.traverse("Entity", people.role.id, "MEMBER_OF")}
+    assert sorted(groups.values()) == ["ZZ Test Office", "all employees"]
+    assert repo.find_entities_by_key("zz-test-office")[0].kind == "group"
+    assert repo.find_entities_by_key("zz-test-erika")[0].kind == "person"  # interviewer
+
+
+def test_audience_names_resolve_to_roles_and_groups_and_default_to_deny_when_unknown(make, repo):
+    r = make()
+    office = r.audience("ZZ Test Process Office", SRC)
+    lead = r.audience("ZZ Test Dispatch Lead", SRC)
+    assert (office.kind, lead.kind) == ("group", "role")
+    assert make().audience("zz test process office", SRC).id == office.id
+    assert ALL in {n["id"] for n in repo.traverse("Entity", lead.id, "MEMBER_OF")}
+
+
+def test_attributes_reuse_the_spelling_already_on_the_subject(make, repo, cleanup):  # T-ING-02 (attributes)
+    r = make()
+    subject = r.one(Mention("ZZ Test Plan freeze", "step"), SRC)
+    repo.upsert_fact(Fact(id="fact:zz-test-1", kind="rule", statement="s", attribute="freeze time", value="17:30",
+                          status="valid", recorded_on=date(2026, 1, 1)))
+    repo.relate("Fact", "fact:zz-test-1", "ABOUT", "Entity", subject.id)
+    sid = subject.id
+    r.llm = FakeProvider(json_reply=lambda t, m, s: {"decisions": [{"item": 0, "match": None}]})
+    out = r.resolve_attributes([(sid, "Plan freeze", "freeze_time"), (sid, "Plan freeze", "time of freeze"),
+                                (sid, "Plan freeze", "Freeze Time"), (sid, "Plan freeze", "freeze duration")])
+    assert out == {(sid, "freeze_time"): "freeze time", (sid, "time of freeze"): "freeze time",
+                   (sid, "Freeze Time"): "freeze time", (sid, "freeze duration"): "freeze duration"}
+    assert r.llm.calls == 1  # only the genuinely different wording went to the judge
+    fresh = make().resolve_attributes([("ent:step:zz-test-nothing", "x", "Cut_Off Time")])
+    assert fresh == {("ent:step:zz-test-nothing", "Cut_Off Time"): "cut off time"}
+
+
+def test_conditions_resolve_to_condition_entities_same_wording_family_only(make, judged):
+    calls, rule = judged
+    rule["fn"] = lambda case: next((c.id for c in case.candidates if "port" in c.name.casefold()
+                                    and "port" in case.name.casefold()), None)
+    r = make()
+    port = r.one(Mention("ZZ Test port container orders", "condition"), SRC)
+    same = make().one(Mention("ZZ Test port orders", "condition"), SRC)
+    retail = make().one(Mention("ZZ Test retail orders", "condition"), SRC)
+    assert same.id == port.id and retail.id != port.id and port.kind == "condition"
+
+
+def test_resolve_extraction_end_to_end_and_idempotent(make, repo, judged):
+    bundle = ExtractionResult(
+        claims=[gated(subject_name="ZZ Test Tour plan freeze", subject_kind="step", attribute="Freeze_Time", where="ZZ Test Hamburg",
+                      for_what=["ZZ Test port orders"], speaker_person=None, speaker_role=None),
+                gated(subject_name="ZZ Test Aylin", subject_kind="person", attribute="role",
+                      value="ZZ Test Dispatch Team Lead", passage="Aylin is the Dispatch Team Lead")],
+        entities=[ExtractedEntity(name="ZZ Test Tour plan freeze", kind="step", description="Freezes the plan", aliases=["ZZ Test the freeze"])],
+        relations=[Relation(from_name="ZZ Test Tour plan freeze", from_kind="step", relation="PART_OF", to_name="ZZ Test Route planning",
+                            to_kind="process", order=3, passage="p", chunk=0),
+                   Relation(from_name="ZZ Test Tour plan freeze", from_kind="step", relation="OWNED_BY", to_name="ZZ Test Planner",
+                            to_kind="role", order=None, passage="p", chunk=0),
+                   Relation(from_name="ZZ Test Tour plan freeze", from_kind="step", relation="OWNED_BY",
+                            to_name="ZZ Test Some Document", to_kind="document", order=None, passage="p", chunk=0)])
+    first = resolve_extraction(make(), SRC, bundle)
+    rc = first.claims[0]
+    assert len(first.claims) == 1  # the role claim became HAS_ROLE
+    assert rc.attribute == "freeze time" and rc.scope == "ZZ Test Hamburg · ZZ Test port orders"
+    assert rc.scope_key == f"ent:location:zz-test-hamburg|ent:condition:zz-test-port-orders"
+    assert (rc.speaker_person_id, rc.speaker_role_id) == ("ent:person:zz-test-felix", "ent:role:zz-test-dispatcher")
+    subj = repo.read("Entity", rc.subject_id)
+    assert {(e["type"], e["id"]) for e in subj["out"]} == {("PART_OF", "ent:process:zz-test-route-planning"),
+                                                           ("OWNED_BY", "ent:role:zz-test-planner")}
+    assert [e["rel"] for e in subj["out"] if e["type"] == "PART_OF"] == [{"order": 3}]
+    assert repo.find_entities_by_key("zz-test-some-document") == []  # an owner must be a role or department
+    assert subj["node"].description == "Freezes the plan" and "ZZ Test the freeze" in subj["node"].aliases
+    assert repo.traverse("Entity", "ent:person:zz-test-aylin", "HAS_ROLE")[0]["id"] == "ent:role:zz-test-dispatch-team-lead"
+    assert ALL in {n["id"] for n in repo.traverse("Entity", "ent:role:zz-test-planner", "MEMBER_OF")}
+    n_entities = repo._run("MATCH (n:Entity) WHERE n.id CONTAINS 'zz-test' RETURN count(n) AS c")[0]["c"]
+    second = make()
+    again = resolve_extraction(second, SRC, bundle)
+    assert second.created == [] and again.claims[0].subject_id == rc.subject_id
+    assert repo._run("MATCH (n:Entity) WHERE n.id CONTAINS 'zz-test' RETURN count(n) AS c")[0]["c"] == n_entities

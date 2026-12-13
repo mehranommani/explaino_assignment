@@ -3,9 +3,10 @@ that varies goes in the user message. Bump PROMPT_VERSION when SYSTEM changes.""
 
 from kg.graph.models import Source
 from kg.ingest.chunk import Chunk
+from kg.ingest.kinds import FIXED
 from kg.ingest.schemas import KnownEntity
 
-PROMPT_VERSION = "extract-v2"
+PROMPT_VERSION = "extract-v4"
 
 SYSTEM = """You read one chunk of a source about how a company works (a process document, an interview transcript, an e-mail, an image) and turn it into structured knowledge. The text may be German or English. Keep names and values in the language of the source.
 
@@ -16,7 +17,7 @@ A claim is ONE subject + ONE attribute + ONE value in ONE scope. Split a sentenc
 Extract what a colleague could look up, or what a later source could confirm, change or contradict: rules, times, durations, thresholds, responsible roles, conditions, steps and their order, who decides or approves. One claim per fact: never cut one fact into fragments (for example a time plus "how long it has been used" plus "whether it will change"). Reasons, consequences, explanations of why, opinions, assessments of how well something works and how a person thinks before deciding are commentary: output them as statement_type commentary, or leave them out.
 - subject_name: the thing the claim is about (a process, step, rule, role, person, location, system, document, decision). Use the name the company uses. If the thing is in the KNOWN ENTITIES list, use that exact name. Resolve pronouns and indirect wording from the context (the section heading, or the question the speaker answers): "the list comes at five" in an answer about the end of planning is a claim about the loading list.
 - subject_name must not contain the scope: no location, order type or customer segment in it (use where and for_what for those) and no attribute ("Loading list", not "Loading list Hamburg arrival time").
-- subject_kind: what kind of thing the subject is: process, step, rule, role, person, location, system, document, decision_note, change_request, or a short noun for another business object (order type, tour type, goods class, vehicle, area). Never "practice", "statement", "fact" or "information": the subject of "drivers arrive ten minutes before the slot" is the step or area where it happens (for example "dock arrival").
+- subject_kind: what kind of thing the subject is. Use exactly one of the ALLOWED KINDS in the user message. Only if none fits at all, give one short noun; it is kept as a proposal that a person approves. Never "practice", "statement", "fact" or "information": the subject of "drivers arrive ten minutes before the slot" is the step or area where it happens (for example "dock arrival").
 - attribute: a short normalised noun phrase for what is stated ("freeze time", "decision deadline", "responsible role"). Same attribute name for the same thing everywhere.
 - value: the value alone ("17:00", "15:00-16:45", "Head of Logistics", "within 30 minutes", "yes"). value_type: time, time_range, duration, number, role, boolean or text.
 - statement: one readable sentence that states the claim on its own.
@@ -42,10 +43,10 @@ Extract what a colleague could look up, or what a later source could confirm, ch
 - confidence: 0 to 1, how sure you are that you read the claim correctly.
 
 ## Entities
-The named things your claims and relations are about: processes, steps, roles, persons, locations, systems, documents, decisions, and the order types or other conditions that limit a claim. name, kind, one-sentence description (only if the text describes it, else ""), aliases (other words this chunk uses for the same thing). Not attributes, values or whole sentences. Do not list entities that appear only in examples, counterfactuals, anecdotes, small talk or commentary.
+The named things your claims and relations are about, including the conditions that limit a claim. name, kind (one of the ALLOWED KINDS, same rule as subject_kind), one-sentence description (only if the text describes it, else ""), aliases (other words this chunk uses for the same thing). Not attributes, values or whole sentences. Do not list entities that appear only in examples, counterfactuals, anecdotes, small talk or commentary.
 
 ## Relations
-Between entities, only if the chunk says so: PART_OF (a step belongs to a process; order = its position if the text numbers it), OWNED_BY (a role is responsible for it), HAS_ROLE (a person holds a role), MEMBER_OF (a role belongs to a group), APPLIES_AT (it exists or applies at a location). Give the same kinds of names as for claims, and a verbatim passage. Do not output the speaker's own role or location: they come from the source metadata.
+Between entities, only if the chunk says so: PART_OF (a step belongs to a process; order = its position if the text numbers it), OWNED_BY (a role or department is responsible for it: to_kind must be "role" or "group", never a person, step, document or other thing), HAS_ROLE (a person holds a role), MEMBER_OF (a role belongs to a group), APPLIES_AT (it exists or applies at a location). Give the same kinds of names as for claims, and a verbatim passage. Do not output the speaker's own role or location: they come from the source metadata.
 
 If the chunk contains no knowledge about how the company works, return empty lists."""
 
@@ -66,8 +67,12 @@ def _known(known: list[KnownEntity]) -> str:
         f"- {e.kind}: {e.name}" + (f" (also: {', '.join(e.aliases)})" if e.aliases else "") for e in known)
 
 
+def _kinds(kinds: dict[str, str]) -> str:
+    return "\n".join(f"- {k}: {d}" if d else f"- {k}" for k, d in kinds.items())
+
+
 def build_messages(source: Source, chunk: Chunk, known: list[KnownEntity] | None = None,
-                   has_image: bool = False) -> list[dict]:
+                   has_image: bool = False, kinds: dict[str, str] | None = None) -> list[dict]:
     ctx = []
     if chunk.context and "interview" in source.kind.lower():
         ctx.append(f"Question or remark the speaker is answering:\n{chunk.context}")
@@ -79,6 +84,7 @@ def build_messages(source: Source, chunk: Chunk, known: list[KnownEntity] | None
     user = "\n".join([
         "SOURCE", *_meta_lines(source), "",
         "CONTEXT", *(ctx or ["(none)"]), "",
+        "ALLOWED KINDS (for subject_kind and entity kind)", _kinds(kinds or FIXED), "",
         "KNOWN ENTITIES (use these exact names when the chunk refers to them)", _known(known or []), "",
         "CHUNK", body,
     ])

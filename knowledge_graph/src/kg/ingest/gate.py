@@ -5,12 +5,11 @@ import re
 import unicodedata
 
 from kg.graph.models import Source
+from kg.ingest.kinds import FIXED
 from kg.ingest.schemas import (ChunkExtraction, Claim, DroppedStatement, ExtractedEntity, ExtractedClaim,
                                ExtractedRelation, Relation)
 
 DROP_TYPES = {"example", "counterfactual", "anecdote", "small_talk", "commentary"}
-CORE_KINDS = {"process", "step", "rule", "rule_class", "role", "group", "person", "location", "system",
-              "document", "decision_note", "change_request"}
 IMAGE_CONFIDENCE_CAP = 0.6
 MIN_DESCRIPTION = 15  # a new kind needs a description that ties it to the company's operations
 
@@ -47,7 +46,7 @@ class Gate:
     def __init__(self, source: Source, known_kinds: set[str] | frozenset[str] = frozenset(),
                  has_images: bool = False):
         self._text = normalise_text(source.content)
-        self._kinds = CORE_KINDS | {_slug_kind(k) for k in known_kinds}
+        self._kinds = frozenset(FIXED) | {_slug_kind(k) for k in known_kinds}
         self._images = has_images
         self._source = source
 

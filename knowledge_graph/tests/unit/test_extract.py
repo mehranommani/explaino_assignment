@@ -6,7 +6,7 @@ from kg.ingest.extract import extract_source
 from kg.ingest.prompts import PROMPT_VERSION, SYSTEM, build_messages
 from kg.ingest.schemas import KnownEntity
 from kg.llm.fake import FakeProvider
-from tests.unit.test_gate import claim
+from tests.helpers import claim
 
 SECTION = ("The draft is built between 15:00 and 17:00. At 17:30 the tour plan is frozen and the loading list "
            "goes to the warehouse. By 18:00 the drivers see their tour in the driver app.")
@@ -23,10 +23,10 @@ def test_one_section_gives_four_atomic_claims():  # T-ATOM-01
         claim(subject_name="Plan draft", subject_kind="step", attribute="time window", value="15:00-17:00",
               value_type="time_range", passage="The draft is built between 15:00 and 17:00"),
         claim(),
-        claim(subject_name="Loading list", subject_kind="document", attribute="sent", value="at the freeze",
+        claim(subject_name="Loading list", subject_kind="thing", attribute="sent", value="at the freeze",
               value_type="text", depends_on=["Tour plan: freeze time"],
               passage="the loading list goes to the warehouse"),
-        claim(subject_name="Tours", subject_kind="document", attribute="visible by", value="18:00",
+        claim(subject_name="Tours", subject_kind="thing", attribute="visible by", value="18:00",
               passage="By 18:00 the drivers see their tour in the driver app"),
     ]
     out = extract_source(FakeProvider(json_reply=reply(*four)), DOC, chunk_source(DOC))
@@ -40,7 +40,8 @@ def test_system_prompt_is_identical_for_every_call_and_versioned():
     a = build_messages(DOC, Chunk(0, "one", 0, 3, context="A"), [KnownEntity("X", "step")])
     b = build_messages(Source(id="INT-9", kind="interview_transcript"), Chunk(1, "two", 0, 3, speaker="Max"))
     assert a[0] == b[0] == {"role": "system", "content": SYSTEM}
-    assert PROMPT_VERSION == "extract-v2" and "{" not in SYSTEM.split("## Claims")[0]
+    assert "ALLOWED KINDS" in a[1]["content"] and "- condition:" in a[1]["content"]
+    assert PROMPT_VERSION == "extract-v4" and "{" not in SYSTEM.split("## Claims")[0]
 
 
 def test_user_message_carries_metadata_context_and_known_entities():

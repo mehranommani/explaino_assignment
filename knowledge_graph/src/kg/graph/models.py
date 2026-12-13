@@ -3,7 +3,7 @@
 import datetime as dt
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 FactKind = Literal["rule", "practice"]
 Status = Literal["valid", "superseded", "disputed", "proposed", "ended"]
@@ -22,6 +22,15 @@ class Entity(BaseModel):
     changed_at: dt.date | None = None
     changed_by_source: str | None = None
     embedding: list[float] | None = None
+    keys: list[str] = Field(default_factory=list)  # lookup keys of name + aliases, derived
+    proposed_kind: str | None = None  # kind the extractor suggested, waiting for approval (kind is `thing`)
+
+    @model_validator(mode="after")
+    def _derive_keys(self):
+        from kg.ingest.names import name_key
+
+        self.keys = sorted({k for k in (name_key(n) for n in [self.name, *self.aliases]) if k})
+        return self
 
 
 class Fact(BaseModel):

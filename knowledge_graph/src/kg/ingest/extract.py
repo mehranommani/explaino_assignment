@@ -15,18 +15,18 @@ MIN_CHUNK_CHARS = 3
 
 
 def extract_chunk(llm: LLMProvider, source: Source, chunk: Chunk, known: list[KnownEntity] | None = None,
-                  images: list[ImageInput] | None = None) -> ChunkExtraction:
-    messages = build_messages(source, chunk, known, has_image=bool(images))
+                  images: list[ImageInput] | None = None, kinds: dict[str, str] | None = None) -> ChunkExtraction:
+    messages = build_messages(source, chunk, known, has_image=bool(images), kinds=kinds)
     return complete_model(llm, "extract", messages, ChunkExtraction, images)
 
 
 def extract_source(llm: LLMProvider, source: Source, chunks: list[Chunk], known: list[KnownEntity] | None = None,
                    images: list[ImageInput] | None = None, known_kinds: Iterable[str] = (),
-                   max_workers: int = 4) -> ExtractionResult:
+                   max_workers: int = 4, kinds: dict[str, str] | None = None) -> ExtractionResult:
     todo = [c for c in chunks if images or len(c.text.strip()) >= MIN_CHUNK_CHARS]
     with ThreadPoolExecutor(max_workers=max(1, max_workers)) as pool:
-        extractions = list(pool.map(lambda c: extract_chunk(llm, source, c, known, images), todo))
-    gate = Gate(source, frozenset(known_kinds), has_images=bool(images))
+        extractions = list(pool.map(lambda c: extract_chunk(llm, source, c, known, images, kinds), todo))
+    gate = Gate(source, frozenset([*known_kinds, *(kinds or {})]), has_images=bool(images))
     result = ExtractionResult()
     for chunk, extraction in zip(todo, extractions):
         claims, entities, relations, dropped = gate.apply(extraction, chunk.index)

@@ -2,7 +2,8 @@ import pytest
 
 from kg.graph.models import Source
 from kg.ingest.gate import IMAGE_CONFIDENCE_CAP, Gate, normalise_text, passage_in
-from kg.ingest.schemas import ChunkExtraction, ExtractedClaim, ExtractedEntity, ExtractedRelation
+from kg.ingest.schemas import ChunkExtraction, ExtractedEntity, ExtractedRelation
+from tests.helpers import claim
 
 CONTENT = (
     "The draft is built between 15:00 and 17:00. At 17:30 the tour plan is frozen and the loading list goes to\n"
@@ -12,16 +13,6 @@ CONTENT = (
     "Last winter Karl\u2019s truck broke down near Passau. The bakery on the corner is much better.\n"
 )
 SRC = Source(id="DOC-T", kind="process_document", author="Ann Author", role="Process Manager", content=CONTENT)
-
-
-def claim(**kw) -> ExtractedClaim:
-    base = dict(statement="s", subject_name="Tour plan", subject_kind="process", attribute="freeze time",
-                value="17:30", value_type="time", where="company-wide", for_what=[], statement_type="rule",
-                reason="stated as a rule", claims_to_be_rule=True, rule_class="company-wide rule",
-                speaker_person=None, speaker_role=None, date_phrase=None, proposed_valid_from=None,
-                precision="unknown", decision_refs=[], change_type="states", depends_on=[],
-                passage="At 17:30 the tour plan is frozen", confidence=0.9)
-    return ExtractedClaim(**{**base, **kw})
 
 
 def run(claims, entities=(), relations=(), gate=None):
