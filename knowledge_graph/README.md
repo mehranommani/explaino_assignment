@@ -104,6 +104,8 @@ with `STATED_IN`. Facts can also point to other facts: `REPLACES`, `CONFLICTS_WI
 `DEPENDS_ON`. A source is written in one step when its ingest ends, so the graph stays empty until the first source
 is done.
 
+![The graph after loading the six sources, drawn in the Neo4j Browser. Each dot is a node, each line a relationship.](images/graph.png)
+
 To look at it in the Neo4j Browser, open <http://localhost:7474> and connect to `bolt://localhost:7687` with the
 user and password from `.env`. Some queries to start with:
 
