@@ -154,6 +154,34 @@ class GraphRepository:
                          "WHERE e.id IN $ids RETURN DISTINCT f AS n ORDER BY f.id", ids=entity_ids)
         return [Fact(**_props(r["n"])) for r in rows]
 
+    def all_entities(self) -> list[Entity]:
+        rows = self._run(f"MATCH (n:{Node.ENTITY}) RETURN n {{.*, embedding: null}} AS n ORDER BY n.id")
+        return [Entity(**_props(r["n"])) for r in rows]
+
+    def all_facts(self) -> list[Fact]:
+        """Every fact, unfiltered: callers outside graph/ and ingest/ must pass them through the permission filter."""
+        rows = self._run(f"MATCH (f:{Node.FACT}) RETURN f AS n ORDER BY f.id")
+        return [Fact(**_props(r["n"])) for r in rows]
+
+    def sources_by_id(self, ids: list[str], with_content: bool = False) -> list[Source]:
+        """These sources, without their text unless asked (the text can be long)."""
+        rows = self._run(f"MATCH (s:{Node.SOURCE}) WHERE s.id IN $ids "
+                         "RETURN s {.*, content: CASE WHEN $content THEN s.content ELSE '' END} AS n ORDER BY s.id",
+                         ids=ids, content=with_content)
+        return [Source(**_props(r["n"])) for r in rows]
+
+    def source_audiences(self) -> dict[str, list[str]]:
+        """source id -> ids of the roles and groups its VISIBLE_TO links name."""
+        rows = self._run(f"MATCH (s:{Node.SOURCE}) OPTIONAL MATCH (s)-[:{Rel.VISIBLE_TO}]->(t:{Node.ENTITY}) "
+                         "RETURN s.id AS id, collect(t.id) AS audience ORDER BY id")
+        return {r["id"]: r["audience"] for r in rows}
+
+    def all_relationships(self) -> list[dict]:
+        rows = self._run("MATCH (a)-[r]->(b) WHERE a.id IS NOT NULL AND b.id IS NOT NULL "
+                         "RETURN type(r) AS type, labels(a)[0] AS from_label, a.id AS from_id, "
+                         "labels(b)[0] AS to_label, b.id AS to_id, properties(r) AS rel ORDER BY type, from_id, to_id")
+        return [{**r, "rel": _props(r["rel"])} for r in rows]
+
     def proposed_by_ref(self, refs: list[str]) -> list[Fact]:
         rows = self._run(f"MATCH (f:{Node.FACT}) WHERE f.status = $s AND f.approval_ref IN $refs "
                          "RETURN f AS n ORDER BY f.id", s=str(FactStatus.PROPOSED), refs=refs)

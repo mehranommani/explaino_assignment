@@ -20,6 +20,9 @@ class Settings(BaseSettings):
 
     llm_cache_dir: str = ".cache/llm"
 
+    # Roles or groups that may read what the relevance gate dropped from a source.
+    admin_roles: str = "Head of Logistics, Process Office"
+
     neo4j_uri: str = "bolt://localhost:7687"
     neo4j_user: str = "neo4j"
     neo4j_password: str

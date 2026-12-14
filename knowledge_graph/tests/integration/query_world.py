@@ -4,6 +4,7 @@ see, and a practice. Import `world` (and `run`) into the test module."""
 
 import pytest
 
+from kg.ingest.schemas import DroppedStatement
 from tests.helpers import gated
 from tests.integration.scripted import (
     CHIEF,
@@ -43,6 +44,13 @@ FLAG = gated(subject_name=CUSTOMS, subject_kind="step", attribute="handling", va
              speaker_person=P + "Dora", speaker_role=DRIVER)
 
 
+def talk(text):
+    return DroppedStatement(statement=text, type="small_talk", reason="not about how work is done", passage=text, chunk=0)
+
+
+OPEN_TALK, SECRET_TALK = talk("the canteen near the dock is good"), talk("the Chief likes the night shift")
+
+
 @pytest.fixture
 def world(run):  # noqa: F811
     run("ZZ-TEST-GOV", [GOVERNANCE], kind="process_document", status="approved", date="2026-02-02", author=P + "Pia",
@@ -52,10 +60,10 @@ def world(run):  # noqa: F811
         status="approved", date="2026-03-01", effective_from="2026-03-01", author=P + "Pia", role=P + "Planner",
         approved_by=APPROVER, location="company-wide", visible_to=OPEN)
     run("ZZ-TEST-HEAD", [freeze("17:00", proposed_valid_from="2026-05-04", decision_refs=[REF], change_type="changes")],
-        date="2026-04-21", visible_to=OPEN, **HEAD)
+        date="2026-04-21", visible_to=OPEN, dropped=[OPEN_TALK], **HEAD)
     run("ZZ-TEST-LOC", [cutoff("12:00", where=HAMBURG, for_what=[PORT], change_type="changes", proposed_valid_from="2026-05-01")],
         date="2026-04-28", visible_to=OPEN, **HEAD)
-    run("ZZ-TEST-SEC", [SECRET], date="2026-05-05", visible_to=[CHIEF], **HEAD)
+    run("ZZ-TEST-SEC", [SECRET], date="2026-05-05", visible_to=[CHIEF], dropped=[SECRET_TALK], **HEAD)
     run("ZZ-TEST-CR", [freeze("16:30", proposed_valid_from="2026-08-01", decision_refs=[CR_REF], change_type="proposes")],
         date="2026-05-10", visible_to=[CHIEF], **HEAD)
     run("ZZ-TEST-DRV", [freeze("17:30", speaker_role=DRIVER)], date="2026-05-19", author=P + "Dora", role=DRIVER,

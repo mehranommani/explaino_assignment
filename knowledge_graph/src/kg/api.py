@@ -1,15 +1,20 @@
 """HTTP API. Endpoints are added task by task."""
 
-from collections.abc import Callable
+import datetime as dt
+from collections.abc import Callable, Sequence
 from contextlib import asynccontextmanager
+from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from neo4j import Driver, GraphDatabase
 
 from kg.config import get_settings
+from kg.export.schemas import DroppedList, FactListing, GraphExport
+from kg.export.service import Exporter, NotAllowed, NotFound
 from kg.graph.repository import GraphRepository
 from kg.graph.schema import ensure_schema
+from kg.graph.vocabulary import FactStatus
 from kg.ingest.parse import (
     ParsedSource,
     ParseError,
@@ -62,7 +67,10 @@ async def read_source(request: Request) -> ParsedSource:
     raise HTTPException(415, "send JSON, multipart/form-data, text/markdown or application/pdf")
 
 
-def create_app(make_ingestor: Callable[[Driver], Ingestor] = default_ingestor) -> FastAPI:
+def create_app(make_ingestor: Callable[[Driver], Ingestor] = default_ingestor,
+               admin_roles: Sequence[str] | None = None) -> FastAPI:
+    """`admin_roles` (default: the ADMIN_ROLES setting) may read what the relevance gate dropped."""
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         s = get_settings()
@@ -70,6 +78,8 @@ def create_app(make_ingestor: Callable[[Driver], Ingestor] = default_ingestor) -
         ensure_schema(app.state.driver)
         app.state.ingestor = make_ingestor(app.state.driver)
         app.state.querier = querier_of(app.state.ingestor)
+        roles = admin_roles if admin_roles is not None else [r.strip() for r in s.admin_roles.split(",") if r.strip()]
+        app.state.exporter = Exporter(app.state.ingestor.repo, list(roles))
         yield
         app.state.driver.close()
 
@@ -94,6 +104,30 @@ def create_app(make_ingestor: Callable[[Driver], Ingestor] = default_ingestor) -
             return await run_in_threadpool(app.state.querier.ask, body)
         except LLMError as err:
             raise HTTPException(502, f"the language model could not process the question: {err}") from None
+
+    def reader_view(call: Callable, *args, **kwargs):
+        try:
+            return call(*args, **kwargs)
+        except NotAllowed as err:
+            raise HTTPException(403, str(err)) from None
+        except NotFound as err:
+            raise HTTPException(404, str(err)) from None
+
+    # `location` is part of who is asking; it never changes what a reader may see (ADR 0017).
+    @app.get("/graph/export", response_model=GraphExport)
+    def graph_export(role: str = Query(min_length=1), location: str | None = None,
+                     include_content: bool = False) -> GraphExport:
+        return reader_view(app.state.exporter.export, role, location, include_content)
+
+    @app.get("/graph/facts", response_model=FactListing)
+    def graph_facts(role: str = Query(min_length=1), location: str | None = None, entity: str | None = None,
+                    status: FactStatus | None = None, kind: Literal["rule", "practice"] | None = None,
+                    as_of: dt.date | None = None) -> FactListing:
+        return reader_view(app.state.exporter.facts, role, location, entity, status, kind, as_of)
+
+    @app.get("/graph/sources/{source_id}/dropped", response_model=DroppedList)
+    def graph_dropped(source_id: str, role: str = Query(min_length=1), location: str | None = None) -> DroppedList:
+        return reader_view(app.state.exporter.dropped, role, location, source_id)
 
     return app
 

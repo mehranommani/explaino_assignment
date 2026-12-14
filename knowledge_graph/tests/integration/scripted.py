@@ -35,8 +35,8 @@ def run(repo, driver, monkeypatch):
     plan: dict[str, ExtractionResult] = {}
     ingestor = Ingestor(repo, FakeProvider(), today=lambda: TODAY, extract=lambda parsed: plan[parsed.source.id])
 
-    def ingest(sid, claims, relations=(), kind="interview_transcript", **meta):
-        plan[sid] = ExtractionResult(claims=list(claims), relations=list(relations))
+    def ingest(sid, claims, relations=(), kind="interview_transcript", dropped=(), **meta):
+        plan[sid] = ExtractionResult(claims=list(claims), relations=list(relations), dropped=list(dropped))
         return ingestor.ingest(from_json({"id": sid, "kind": kind, "content": f"text of {sid}", **meta}))
 
     yield ingest
