@@ -1,4 +1,4 @@
-"""Steps 2 and 3 of a query: find the facts, then the permission filter (ADR 0017). Everything that
+"""Steps 2 and 3 of a query: find the facts, then the permission filter. Everything that
 leaves this module has passed `filter_facts`. Facts reached over relationships are filtered again, and
 the walk starts from visible facts only, so a restricted fact cannot leak through what depends on it.
 Names are looked up read-only; no LLM decides what a reader may see."""

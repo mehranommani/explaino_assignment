@@ -81,7 +81,7 @@ def test_transaction_rolls_back_on_error(repo, track):
 
 @pytest.fixture
 def example(repo, track):
-    """The LOG-2026-009 example from data-model.md."""
+    """The LOG-2026-009 example."""
     freeze = ent("step", "Tour plan freeze", description="Planning freeze before loading",
                  aliases=["freeze"], created_at=date(2026, 2, 1), created_by_source="DOC-01",
                  changed_at=TODAY, changed_by_source="INT-02", embedding=[0.1] * 384)
@@ -142,7 +142,7 @@ def example(repo, track):
                 f1=f1, f2=f2, f3=f3, f4=f4, f5=f5, f6=f6, d1=d1, i2=i2)
 
 
-def test_entity_labels_read_back(repo, example):  # T-LBL-01
+def test_entity_labels_read_back(repo, example):
     e = repo.read("Entity", example["freeze"].id)
     assert e["node"] == example["freeze"]
     out = {(r["type"], r["id"]): r for r in e["out"]}
@@ -151,7 +151,7 @@ def test_entity_labels_read_back(repo, example):  # T-LBL-01
     assert repo.read("Entity", example["owner"].id)["out"][0]["type"] == "MEMBER_OF"
 
 
-def test_fact_labels_read_back(repo, example):  # T-LBL-02
+def test_fact_labels_read_back(repo, example):
     f1 = repo.read("Fact", example["f1"].id)
     assert f1["node"] == example["f1"]
     assert (f1["node"].authority_rule, f1["node"].confidence, f1["node"].status) == ("G1", 0.9, "superseded")
@@ -170,7 +170,7 @@ def test_fact_labels_read_back(repo, example):  # T-LBL-02
     assert {"APPLIES_AT", "APPLIES_TO", "EXCEPTION_TO", "DEVIATES_FROM"} <= scope
 
 
-def test_source_labels_read_back(repo, example):  # T-LBL-03
+def test_source_labels_read_back(repo, example):
     d1 = repo.get_source(example["d1"].id)
     assert d1 == example["d1"] and d1.ingested_on == datetime(2026, 12, 13, 10, 0)
     i2 = repo.get_source(example["i2"].id)
@@ -179,7 +179,7 @@ def test_source_labels_read_back(repo, example):  # T-LBL-03
     assert repo.traverse("Source", i2.id, "VISIBLE_TO")[0]["id"] == example["owner"].id
 
 
-def test_replaced_by_and_affects_by_reverse_traversal(repo, example):  # T-LBL-04
+def test_replaced_by_and_affects_by_reverse_traversal(repo, example):
     replaced_by = repo.traverse("Fact", example["f1"].id, "REPLACES", direction="in")
     assert [n["id"] for n in replaced_by] == [example["f2"].id]
     assert replaced_by[0]["rel"]["valid_from"] == date(2026, 5, 4)

@@ -1,4 +1,4 @@
-"""Relevance gate, code part (ADR 0006): drop what is not process knowledge, anchor the subject,
+"""Relevance gate, code part: drop what is not process knowledge, anchor the subject,
 verify every passage against the source text. Nothing is dropped silently."""
 
 import re

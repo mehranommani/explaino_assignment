@@ -1,7 +1,7 @@
 """Looking at the graph as a reader: the export, the fact listing and the relevance gate's dropped list.
-Everything a reader gets comes through `kg.permissions` (ADR 0017): facts through `filter_facts`, sources
+Everything a reader gets comes through `kg.permissions`: facts through `filter_facts`, sources
 through `visible_source_ids`. What can name a hidden source (an id, a free-text reason, a description)
-is blanked or left out, so the export holds nothing that only a hidden source said (ADR 0019)."""
+is blanked or left out, so the export holds nothing that only a hidden source said."""
 
 import datetime as dt
 
@@ -155,7 +155,7 @@ class Exporter:
 
     def entities(self, role: str, location: str | None = None, name: str | None = None,
                  entity_id: str | None = None) -> EntityListing:
-        """Entities by id, or whose name or alias holds `name`. Names are open to every known reader (ADR 0019)."""
+        """Entities by id, or whose name or alias holds `name`. Names are open to every known reader."""
         reader, who = self._reader(role, location)
         if not reader.known:
             return EntityListing(reader=who, count=0, entities=[])

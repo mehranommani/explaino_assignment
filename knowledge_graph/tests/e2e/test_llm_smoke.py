@@ -30,18 +30,18 @@ def _red_png(size=64) -> bytes:
             + chunk(b"IDAT", zlib.compress(row * size)) + chunk(b"IEND", b""))
 
 
-def test_plain_call(llm):  # T-LLM-01
+def test_plain_call(llm):
     out = llm.complete_text("answer", [{"role": "user", "content": "Reply with the single word: pong"}])
     assert "pong" in out.lower()
 
 
-def test_structured_output(llm):  # T-LLM-02
+def test_structured_output(llm):
     out = llm.complete_json("extract", [{"role": "user", "content": "Capital of Germany?"}], SCHEMA)
     assert out["capital"] == "Berlin"
     print("structured_outputs supported:", llm.structured_outputs)
 
 
-def test_image_input(llm):  # T-LLM-03
+def test_image_input(llm):
     schema = {"type": "object", "properties": {"color": {"type": "string"}},
               "required": ["color"], "additionalProperties": False}
     out = llm.complete_json("extract", [{"role": "user", "content": "Dominant colour of the image, one word, English."}],

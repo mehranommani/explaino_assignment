@@ -1,4 +1,4 @@
-"""Entity and attribute resolution: the same thing keeps one id (data-model.md, Entity).
+"""Entity and attribute resolution: the same thing keeps one id.
 Order: exact key -> first name at the speaker's site -> full-text + vector candidates ->
 LLM judge (batched) -> create. Entities are written as they are resolved, one commit each, so
 the search indexes see them for the next mention."""
@@ -235,7 +235,7 @@ class Resolver:
         return entity
 
     def ensure_company_role(self, role: Entity, source: Source) -> None:
-        """Every role of the company is a member of "all employees" (ADR 0009)."""
+        """Every role of the company is a member of "all employees"."""
         everyone = self.find(ALL_EMPLOYEES, {Kind.GROUP}) or self.one(Mention(ALL_EMPLOYEES, Kind.GROUP), source)
         self.repo.relate(Node.ENTITY, role.id, Rel.MEMBER_OF, Node.ENTITY, everyone.id, source_id=source.id)
 

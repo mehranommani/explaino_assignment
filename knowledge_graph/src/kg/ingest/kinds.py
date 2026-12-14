@@ -1,6 +1,6 @@
 """Entity kinds: a fixed seed (the code relies on it) plus a registry that grows only by approval.
 The extractor may propose another kind; the entity is kept as `thing` with `proposed_kind` until
-a person approves the name or maps it to an existing kind (ADR 0013)."""
+a person approves the name or maps it to an existing kind."""
 
 from dataclasses import dataclass
 

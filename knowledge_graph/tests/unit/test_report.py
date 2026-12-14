@@ -1,4 +1,4 @@
-"""The ingest report maps each decision to its bucket (T-ING-20)."""
+"""The ingest report maps each decision to its bucket."""
 
 from kg.graph.vocabulary import Node
 from kg.ingest.affected import Affected

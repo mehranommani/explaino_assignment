@@ -1,4 +1,4 @@
-"""How a claim relates to what is at its point (ADR 0021): the same in other words, in conflict, or able to
+"""How a claim relates to what is at its point: the same in other words, in conflict, or able to
 hold beside it. The model reads wording; numbers are checked in code."""
 
 from kg.ingest.decide import Action
@@ -61,7 +61,7 @@ def test_nothing_is_asked_where_there_is_nothing_to_compare():
     assert llm.calls == 0 and claim.same_as == frozenset()
 
 
-def test_a_restatement_confirms_instead_of_changing_or_disputing():  # T-ING-25
+def test_a_restatement_confirms_instead_of_changing_or_disputing():
     old = text_fact("at once")
     claim = text_claim("without delay")
     assert run(claim, [old]).action != Action.CONFIRMED  # without the judge: another value
@@ -70,7 +70,7 @@ def test_a_restatement_confirms_instead_of_changing_or_disputing():  # T-ING-25
     assert d.action == Action.CONFIRMED and d.confirms.id == old.id and d.facts == []
 
 
-def test_a_claim_that_can_hold_beside_a_fact_changes_nothing():  # T-ING-26
+def test_a_claim_that_can_hold_beside_a_fact_changes_nothing():
     old = text_fact("at once")
     claim = text_claim("after the call")
     assert run(claim, [old]).action == Action.SUPERSEDED  # without the judge: another value replaces it
@@ -79,7 +79,7 @@ def test_a_claim_that_can_hold_beside_a_fact_changes_nothing():  # T-ING-26
     assert d.action == Action.ADDED and d.closes == [] and d.facts[0].value == "after the call"
 
 
-def test_what_the_search_across_entities_judged_a_conflict_is_not_overruled_here():  # ADR 0023
+def test_what_the_search_across_entities_judged_a_conflict_is_not_overruled_here():
     old = text_fact("before 08:00")
     claim = text_claim("before 07:30")
     claim.conflicts_with = frozenset({old.id})

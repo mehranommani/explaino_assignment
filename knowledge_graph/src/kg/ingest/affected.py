@@ -1,4 +1,4 @@
-"""What a change touches (C8, C9): for every fact that was superseded or ended, the facts, steps,
+"""What a change touches: for every fact that was superseded or ended, the facts, steps,
 roles and locations linked to it. Follows the graph only; no LLM, no company words."""
 
 from dataclasses import dataclass

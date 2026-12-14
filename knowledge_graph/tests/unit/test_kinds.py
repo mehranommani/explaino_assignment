@@ -24,7 +24,7 @@ class StubRepo:
         return 3
 
 
-def test_fixed_kinds_are_kept_and_unknown_kinds_become_proposals():  # T-KIND-01
+def test_fixed_kinds_are_kept_and_unknown_kinds_become_proposals():
     k = Kinds(StubRepo())
     assert k.normalise("Role") == ("role", None)
     assert k.normalise("condition") == ("condition", None)
@@ -32,7 +32,7 @@ def test_fixed_kinds_are_kept_and_unknown_kinds_become_proposals():  # T-KIND-01
     assert k.normalise("order type") == ("thing", "order_type")
 
 
-def test_approved_kind_is_allowed_and_a_mapped_kind_points_to_another():  # T-KIND-02
+def test_approved_kind_is_allowed_and_a_mapped_kind_points_to_another():
     repo = StubRepo()
     k = Kinds(repo)
     assert k.approve("system", "software the company uses") == 3
@@ -43,7 +43,7 @@ def test_approved_kind_is_allowed_and_a_mapped_kind_points_to_another():  # T-KI
     assert repo.applied == [("system", "system"), ("order_type", "condition")]
 
 
-def test_fixed_kinds_cannot_be_redefined_and_mapping_needs_a_known_target():  # T-KIND-03
+def test_fixed_kinds_cannot_be_redefined_and_mapping_needs_a_known_target():
     k = Kinds(StubRepo())
     with pytest.raises(ValueError):
         k.approve("person")
@@ -56,7 +56,7 @@ def test_the_fixed_seed_has_the_core_and_generic_kinds():
             "rule_class", "condition", "thing"} == set(FIXED)
 
 
-def test_gate_anchors_fixed_and_approved_kinds_only():  # T-KIND-04
+def test_gate_anchors_fixed_and_approved_kinds_only():
     text = "The TMS shows orders. Orders close at 15:00."
     src = Source(id="D", kind="process_document", content=text)
     ext = ChunkExtraction(claims=[claim(subject_name="TMS", subject_kind="system", passage="The TMS shows orders."),

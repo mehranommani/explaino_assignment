@@ -114,41 +114,41 @@ def ids(items):
     return {i.id for i in items}
 
 
-def test_a_driver_gets_no_secret_fact_source_or_text(ex):  # T-PERM-08
+def test_a_driver_gets_no_secret_fact_source_or_text(ex):
     out = ex.export("Driver")
     assert ids(out.facts) == {"f-old", "f-open", "f-prac", "f-mixed"} and ids(out.sources) == {"SRC-A"}
     dump = out.model_dump_json()
     assert "SRC-S" not in dump and SECRET_TEXT not in dump and "rumour" not in dump and "f-secret" not in dump
 
 
-def test_the_chief_gets_every_fact_source_entity_and_edge(ex, repo):  # T-PERM-08
+def test_the_chief_gets_every_fact_source_entity_and_edge(ex, repo):
     out = ex.export("Head")
     assert ids(out.facts) == {f.id for f in repo.facts} and ids(out.sources) == {"SRC-A", "SRC-S"}
     assert ids(out.entities) == set(repo.entities) and len(out.relationships) == len(repo.edges)
 
 
-def test_a_fact_from_a_visible_and_a_hidden_source_shows_only_the_visible_one_and_blanks_the_origin(ex):  # T-PERM-08
+def test_a_fact_from_a_visible_and_a_hidden_source_shows_only_the_visible_one_and_blanks_the_origin(ex):
     mixed = next(f for f in ex.export("Driver").facts if f.id == "f-mixed")
     assert [s.source_id for s in mixed.sources] == ["SRC-A"]
     assert mixed.authority == "" and mixed.stated_by_person is None
     assert next(f for f in ex.export("Head").facts if f.id == "f-mixed").authority == "stated by Hanna in SRC-S"
 
 
-def test_an_unknown_role_gets_nothing_at_all(ex):  # T-PERM-02
+def test_an_unknown_role_gets_nothing_at_all(ex):
     out = ex.export("Stranger")
     assert not out.reader.known
     assert out.entities == out.facts == out.sources == out.relationships == []
     assert ex.facts("Stranger").count == 0
 
 
-def test_an_edge_is_kept_only_when_both_ends_are_visible(ex):  # T-PERM-08
+def test_an_edge_is_kept_only_when_both_ends_are_visible(ex):
     edges = {(r.type, r.from_id, r.to_id) for r in ex.export("Driver").relationships}
     assert ("ABOUT", "f-open", FREEZE) in edges and ("PART_OF", SECRET, FREEZE) in edges
     assert not any("f-secret" in e or "SRC-S" in e for e in edges)
     assert ("STATED_IN", "f-mixed", "SRC-A") in edges and ("STATED_IN", "f-mixed", "SRC-S") not in edges
 
 
-def test_edge_properties_are_data_only_and_name_only_visible_sources(ex):  # T-PERM-08
+def test_edge_properties_are_data_only_and_name_only_visible_sources(ex):
     by_type = {(r.type, r.from_id): r.properties for r in ex.export("Driver").relationships}
     assert by_type[("CONFLICTS_WITH", "f-open")] == {}  # the reason names SRC-S
     assert by_type[(("MEMBER_OF"), PLANNER)] == {} and by_type[("MEMBER_OF", DRIVER)] == {"source_id": "SRC-A"}
@@ -156,41 +156,41 @@ def test_edge_properties_are_data_only_and_name_only_visible_sources(ex):  # T-P
     assert "passage" not in by_type[("STATED_IN", "f-mixed")]
 
 
-def test_an_entity_made_by_a_hidden_source_keeps_its_name_but_not_its_description_or_origin(ex):  # T-PERM-08
+def test_an_entity_made_by_a_hidden_source_keeps_its_name_but_not_its_description_or_origin(ex):
     driver = {e.id: e for e in ex.export("Driver").entities}
     assert driver[SECRET].name == "Secret plan" and driver[SECRET].description == "" and driver[SECRET].created_by_source is None
     assert driver[FREEZE].description and driver[FREEZE].created_by_source == "SRC-A"
     assert {e.id: e for e in ex.export("Head").entities}[SECRET].description == SECRET_TEXT
 
 
-def test_a_source_does_not_name_a_hidden_source_it_replaces(ex):  # T-PERM-08
+def test_a_source_does_not_name_a_hidden_source_it_replaces(ex):
     assert ex.export("Head").sources[1].replaces == "SRC-A"
     assert all(s.replaces is None for s in ex.export("Driver").sources)
 
 
-def test_source_text_comes_only_on_request_and_never_for_a_hidden_source(ex, repo):  # T-PERM-08
+def test_source_text_comes_only_on_request_and_never_for_a_hidden_source(ex, repo):
     assert all(s.content is None for s in ex.export("Head").sources) and repo.content_asked == []
     assert {s.id: s.content for s in ex.export("Driver", include_content=True).sources} == {"SRC-A": "open text"}
     assert repo.content_asked == ["SRC-A"]
 
 
-def test_the_dropped_list_never_leaves_with_the_export(ex):  # T-PERM-08
+def test_the_dropped_list_never_leaves_with_the_export(ex):
     assert "rumour" not in ex.export("Head", include_content=True).model_dump_json()
 
 
-def test_listing_filters_by_status_kind_and_entity(ex):  # T-PERM-08
+def test_listing_filters_by_status_kind_and_entity(ex):
     assert {i.id for i in ex.facts("Head", status="superseded").facts} == {"f-old"}
     assert {i.id for i in ex.facts("Head", kind="practice").facts} == {"f-prac"}
     assert {i.id for i in ex.facts("Head", entity="tour FREEZE").facts} == {"f-old", "f-open", "f-prac", "f-mixed"}
     assert {i.id for i in ex.facts("Head", entity=SECRET).facts} == {"f-secret"}
 
 
-def test_listing_by_date_keeps_the_facts_in_force_then(ex):  # T-TIME-04
+def test_listing_by_date_keeps_the_facts_in_force_then(ex):
     assert {i.id for i in ex.facts("Head", entity=FREEZE, as_of=date(2026, 4, 1)).facts} == {"f-old"}
     assert {i.id for i in ex.facts("Head", entity=FREEZE, as_of=date(2026, 6, 1)).facts} == {"f-open", "f-prac", "f-mixed"}
 
 
-def test_listing_hides_what_the_reader_may_not_see_even_when_asked_by_entity(ex):  # T-PERM-08
+def test_listing_hides_what_the_reader_may_not_see_even_when_asked_by_entity(ex):
     assert ex.facts("Driver", entity=SECRET).facts == []
     listing = ex.facts("Driver")
     assert listing.count == 4 and "f-secret" not in {i.id for i in listing.facts}
@@ -202,19 +202,19 @@ def test_listing_an_entity_nobody_knows_is_not_found(ex):
         ex.facts("Head", entity="Nothing like it")
 
 
-def test_the_dropped_list_is_for_admins_who_may_see_the_source(ex):  # T-PERM-08
+def test_the_dropped_list_is_for_admins_who_may_see_the_source(ex):
     assert ex.dropped("Head", None, "SRC-S").dropped == [{"statement": "a rumour", "type": "anecdote"}]
     assert ex.dropped("Process Manager", None, "SRC-A").dropped[0]["type"] == "small_talk"  # a member of a listed group
 
 
-def test_the_dropped_list_is_refused_to_everyone_else(ex):  # T-PERM-08
+def test_the_dropped_list_is_refused_to_everyone_else(ex):
     with pytest.raises(NotAllowed):
         ex.dropped("Driver", None, "SRC-A")
     with pytest.raises(NotAllowed):
         ex.dropped("Stranger", None, "SRC-A")
 
 
-def test_an_admin_who_may_not_see_the_source_gets_not_found_like_for_a_missing_one(ex):  # T-PERM-08
+def test_an_admin_who_may_not_see_the_source_gets_not_found_like_for_a_missing_one(ex):
     with pytest.raises(NotFound):
         ex.dropped("Process Manager", None, "SRC-S")
     with pytest.raises(NotFound):

@@ -44,14 +44,14 @@ def body(sid, **kw):
             "content": "Max: The dock gate opens at 06:00.", **kw}
 
 
-def test_json_in_the_assignments_format_returns_all_buckets(client):  # T-ING-20
+def test_json_in_the_assignments_format_returns_all_buckets(client):
     r = client.post("/ingest", json=body("ZZ-TEST-API1"))
     assert r.status_code == 200
     data = r.json()
     assert BUCKETS <= set(data) and data["source_id"] == "ZZ-TEST-API1" and len(data["added"]) == 1
 
 
-def test_the_same_source_twice_is_reported_as_unchanged(client):  # T-ING-18
+def test_the_same_source_twice_is_reported_as_unchanged(client):
     client.post("/ingest", json=body("ZZ-TEST-API2"))
     again = client.post("/ingest", json=body("ZZ-TEST-API2")).json()
     assert again["outcome"] == "unchanged" and again["added"] == [] and BUCKETS <= set(again)
@@ -76,7 +76,7 @@ def test_bad_input_gets_a_clear_error(client):
     assert client.post("/ingest", files={"other": ("a.md", "x")}).status_code == 422
 
 
-def test_a_model_failure_is_a_502_with_a_message_not_a_server_error(driver):  # T-API-05
+def test_a_model_failure_is_a_502_with_a_message_not_a_server_error(driver):
     from kg.llm.base import LLMError
 
     def broken(parsed):

@@ -1,6 +1,6 @@
-"""Decision engine: for one resolved claim, decide what happens to the graph and why (C1-C10).
+"""Decision engine: for one resolved claim, decide what happens to the graph and why.
 Pure: it reads the facts it is given and the authority check, and returns a Decision; it
-writes nothing and calls no LLM. The writer (KG-09) applies the decisions."""
+writes nothing and calls no LLM. The writer applies the decisions."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field

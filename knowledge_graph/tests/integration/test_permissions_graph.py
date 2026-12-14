@@ -29,7 +29,7 @@ def shown(repo, facts, role):
     return {v.fact.attribute: v for v in filter_facts(repo, facts, resolve_reader(repo, role))}
 
 
-def test_a_department_member_sees_both_sources_and_a_driver_only_the_open_one(world):  # T-PERM-07, T-PERM-09
+def test_a_department_member_sees_both_sources_and_a_driver_only_the_open_one(world):
     repo, facts = world
     planner, driver = shown(repo, facts, P + "Planner"), shown(repo, facts, P + "Driver")
     assert {s.source_id for s in planner["freeze time"].sources} == {"ZZ-TEST-RESTRICTED", "ZZ-TEST-OPEN"}
@@ -44,13 +44,13 @@ def test_what_the_hidden_source_stated_is_not_shown_to_the_driver(world):
     assert shown(repo, facts, P + "Planner")["freeze time"].fact.origin_source == "ZZ-TEST-RESTRICTED"
 
 
-def test_an_unknown_role_sees_nothing_at_all(world):  # T-PERM-10
+def test_an_unknown_role_sees_nothing_at_all(world):
     repo, facts = world
     assert not resolve_reader(repo, P + "Customer").known
     assert shown(repo, facts, P + "Customer") == {}
 
 
-def test_the_reader_location_changes_nothing(world):  # T-PERM-11, T-PERM-12
+def test_the_reader_location_changes_nothing(world):
     repo, facts = world
     names = {loc: {v.fact.id for v in filter_facts(repo, facts, resolve_reader(repo, P + "Planner", loc))}
              for loc in ("Berlin", "Frankfurt", None)}

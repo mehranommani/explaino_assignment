@@ -20,7 +20,7 @@ def walk(ex, role, from_id, rel, direction="out"):
     return {n.id for n in out.neighbours}
 
 
-def test_a_driver_follows_only_edges_between_things_a_driver_may_see(ex):  # T-PERM-08
+def test_a_driver_follows_only_edges_between_things_a_driver_may_see(ex):
     assert walk(ex, TRUCK, "f-open", "CONFLICTS_WITH") == {"f-mixed"}
     assert walk(ex, HEAD, "f-open", "CONFLICTS_WITH") == {"f-mixed", "f-secret"}
 
@@ -39,7 +39,7 @@ def test_a_neighbour_carries_its_entity_or_fact_and_the_edge(ex):
     assert m.entity.id == FREEZE and m.fact is None
 
 
-def test_a_node_the_reader_may_not_see_is_not_found_and_so_is_a_made_up_relationship(ex):  # T-PERM-08
+def test_a_node_the_reader_may_not_see_is_not_found_and_so_is_a_made_up_relationship(ex):
     with pytest.raises(NotFound, match="nothing visible"):
         ex.traverse(TRUCK, None, "f-secret", "ABOUT")
     assert ex.traverse(HEAD, None, "f-secret", "ABOUT").count == 1
@@ -58,7 +58,7 @@ def test_history_is_the_line_of_values_oldest_first_and_what_it_conflicts_with(e
     assert {n.id for n in ex.history(HEAD, None, "f-open").related} == {"f-mixed", "f-secret"}
 
 
-def test_the_history_of_a_hidden_fact_is_not_found_for_a_driver(ex):  # T-PERM-08
+def test_the_history_of_a_hidden_fact_is_not_found_for_a_driver(ex):
     with pytest.raises(NotFound, match="no fact"):
         ex.history(TRUCK, None, "f-secret")
     assert [f.id for f in ex.history(HEAD, None, "f-secret").facts] == ["f-secret"]
@@ -77,7 +77,7 @@ def test_entities_are_found_by_name_or_alias_exact_first_and_a_hidden_source_kee
         ex.entities(TRUCK, None, name=" ")
 
 
-def test_a_reader_who_is_no_role_of_the_company_gets_nothing_from_any_of_them(ex):  # T-PERM-07
+def test_a_reader_who_is_no_role_of_the_company_gets_nothing_from_any_of_them(ex):
     assert ex.entities("Stranger", None, name="freeze").count == 0
     assert ex.traverse("Stranger", None, "f-open", "REPLACES").count == 0
     assert ex.history("Stranger", None, "f-open").facts == []

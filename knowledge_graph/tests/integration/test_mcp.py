@@ -56,7 +56,7 @@ def statements(listing):
     return {f["statement"] for f in listing["facts"]}
 
 
-def test_the_tools_are_curated_and_each_needs_a_reader(agent):  # T-PERM-08
+def test_the_tools_are_curated_and_each_needs_a_reader(agent):
     async def go():
         async with connected(agent.server._mcp_server) as client:
             return (await client.list_tools()).tools
@@ -67,7 +67,7 @@ def test_the_tools_are_curated_and_each_needs_a_reader(agent):  # T-PERM-08
     assert not [t for t in tools if "cypher" in t.name.lower() or "query" in t.name.lower()]
 
 
-def test_get_facts_hides_what_only_the_chief_may_see(agent):  # T-PERM-08
+def test_get_facts_hides_what_only_the_chief_may_see(agent):
     driver = agent("get_facts", entity_id=FREEZE, role=DRIVER, location=BERLIN)
     chief = agent("get_facts", entity_id=FREEZE, role=CHIEF)
     assert "The tour plan is frozen at 17:00" in statements(driver)
@@ -84,7 +84,7 @@ def test_get_facts_can_ask_for_a_day_and_a_kind(agent):
     assert practices["count"] and {f["kind"] for f in practices["facts"]} == {"practice"}
 
 
-def test_traverse_lists_what_depends_on_a_fact_and_hides_what_the_reader_cannot_see(agent):  # T-PERM-08
+def test_traverse_lists_what_depends_on_a_fact_and_hides_what_the_reader_cannot_see(agent):
     def dependants(role):
         freeze_facts = agent("get_facts", entity_id=FREEZE, role=role)["facts"]
         found = set()
@@ -105,7 +105,7 @@ def test_traverse_follows_the_structure_between_entities(agent):
     assert [n["entity"]["name"] for n in walk["neighbours"]] == [P + "Route planning"]
 
 
-def test_get_history_shows_the_line_of_values_and_stops_at_what_is_hidden(agent):  # T-PERM-08
+def test_get_history_shows_the_line_of_values_and_stops_at_what_is_hidden(agent):
     current = next(f for f in agent("get_facts", entity_id=FREEZE, role=DRIVER, as_of="2026-12-14")["facts"]
                    if f["kind"] == "rule")
     history = agent("get_history", fact_id=current["id"], role=DRIVER)
@@ -118,7 +118,7 @@ def test_get_history_shows_the_line_of_values_and_stops_at_what_is_hidden(agent)
     assert [f["id"] for f in agent("get_history", fact_id=chief_only["id"], role=CHIEF)["facts"]] == [chief_only["id"]]
 
 
-def test_an_unknown_reader_sees_nothing_and_an_unknown_id_is_an_error(agent):  # T-PERM-07
+def test_an_unknown_reader_sees_nothing_and_an_unknown_id_is_an_error(agent):
     assert agent("find_entities", name="freeze", role="Nobody")["count"] == 0
     assert agent("get_facts", entity_id=FREEZE, role="Nobody")["count"] == 0
     with pytest.raises(AssertionError, match="no entity"):

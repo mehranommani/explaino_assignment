@@ -39,7 +39,7 @@ class FactStatus(StrEnum):
 
 
 class Kind(StrEnum):
-    """Entity kinds known to the code (ADR 0013). Others exist only after approval."""
+    """Entity kinds known to the code. Others exist only after approval."""
 
     PERSON = "person"
     ROLE = "role"

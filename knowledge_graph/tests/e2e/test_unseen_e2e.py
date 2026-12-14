@@ -1,6 +1,6 @@
 """Sources the service has never seen (tests/fixtures/unseen, all invented, dated after the six real ones):
 a new role at a new location, an e-mail, a new document version, a governance change, an approval, a removal
-and an image. Nothing in the code or the vocabulary knows them (T-NEW-01 … T-NEW-04, T-ING-14, T-ING-15).
+and an image. Nothing in the code or the vocabulary knows them.
 Loads the six real sources first, so it needs data/ and an empty graph; slow and not free the first time."""
 
 import pytest
@@ -26,7 +26,7 @@ def world(company):
 export, facts_with, ask = rw.export, rw.facts_with, rw.ask
 
 
-def test_a_new_role_at_a_new_location_becomes_entities_without_code_changes(world):  # T-NEW-01
+def test_a_new_role_at_a_new_location_becomes_entities_without_code_changes(world):
     client, reports = world
     data = export(client)
     names = {e["name"].lower() for e in data["entities"]}
@@ -39,7 +39,7 @@ def test_a_new_role_at_a_new_location_becomes_entities_without_code_changes(worl
     assert "INT-05" in {s["source_id"] for f in checkin for s in f["sources"]}
 
 
-def test_an_email_is_a_source_like_any_other(world):  # T-NEW-02
+def test_an_email_is_a_source_like_any_other(world):
     client, reports = world
     assert reports["MAIL-01"]["superseded"], reports["MAIL-01"]
     new = facts_with(client, "customer service", "07:30", status="valid")
@@ -49,7 +49,7 @@ def test_an_email_is_a_source_like_any_other(world):  # T-NEW-02
     assert {f["stated_by_role"] for f in new} == {HEAD}
 
 
-def test_a_new_document_version_changes_the_values_it_names_from_its_effective_date(world):  # T-NEW-03
+def test_a_new_document_version_changes_the_values_it_names_from_its_effective_date(world):
     client, reports = world
     assert reports["DOC-01-v3.3"]["superseded"], reports["DOC-01-v3.3"]
     new = facts_with(client, "vehicle", "13:30", status="valid")
@@ -64,8 +64,8 @@ def test_a_new_document_version_changes_the_values_it_names_from_its_effective_d
     assert "14:00" in before["answer"] and "13:30" in after["answer"]
 
 
-def test_a_grant_that_lists_one_role_as_proposer_and_changer_keeps_only_the_weaker_right(world):  # T-NEW-04
-    """Known limit (ADR 0014): the update lets the Dispatch Team Lead propose new exceptions and change the values of
+def test_a_grant_that_lists_one_role_as_proposer_and_changer_keeps_only_the_weaker_right(world):
+    """Known limit: the update lets the Dispatch Team Lead propose new exceptions and change the values of
     approved ones. One rule class cannot hold both rights, so only the weaker one is kept and MAIL-02 changes nothing."""
     client, reports = world
     dropped = [d for d in reports["DOC-02-v2.1"]["dropped"] if d["type"] == "governance"]
@@ -75,7 +75,7 @@ def test_a_grant_that_lists_one_role_as_proposer_and_changer_keeps_only_the_weak
     assert not facts_with(client, "berlin", "20 stops", kind="rule", status="valid")
 
 
-def test_an_approval_puts_a_pending_change_into_force(world):  # T-ING-14
+def test_an_approval_puts_a_pending_change_into_force(world):
     client, reports = world
     assert reports["LOG-2026-014"]["superseded"], reports["LOG-2026-014"]
     proposal = facts_with(client, "dock", approval_ref="CR-2026-031")
@@ -86,11 +86,12 @@ def test_an_approval_puts_a_pending_change_into_force(world):  # T-ING-14
     assert "20" in after["answer"]
 
 
-def test_a_removal_ends_a_fact_and_keeps_it_in_history(world):  # T-ING-15
+def test_a_removal_ends_a_fact_and_keeps_it_in_history(world):
     client, reports = world
     assert reports["LOG-2026-016"]["ended"], reports["LOG-2026-016"]
     ended = facts_with(client, "debrief", status="ended")
-    assert ended and {f["valid_to"] for f in ended} == {"2026-07-16"}
+    seen = [(f["statement"][:80], f["kind"], f["status"], f["valid_to"]) for f in facts_with(client, "debrief")]
+    assert ended and {f["valid_to"] for f in ended} == {"2026-07-16"}, (reports["LOG-2026-016"]["ended"], seen)
     still = ask(client, "Is there a Friday tour debrief?", "Dispatcher", "Munich", "2026-07-10")
     assert "debrief" in still["answer"].lower() and (still["facts"] or still["open_points"])
     gone = ask(client, "Is there a Friday tour debrief?", "Dispatcher", "Munich", "2026-07-20")
@@ -98,7 +99,7 @@ def test_a_removal_ends_a_fact_and_keeps_it_in_history(world):  # T-ING-15
     assert not [p for p in gone["open_points"] if "debrief" in p["statement"].lower()], "the ended practice is not held any more"
 
 
-def test_an_image_is_read_like_a_document(world):  # T-NEW-01
+def test_an_image_is_read_like_a_document(world):
     client, reports = world
     assert reports["SKETCH-01"]["added"] or reports["SKETCH-01"]["confirmed"]
     door = facts_with(client, "door 2", "pharma")

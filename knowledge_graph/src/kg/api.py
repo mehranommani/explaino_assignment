@@ -116,7 +116,7 @@ def create_app(make_ingestor: Callable[[Driver], Ingestor] = default_ingestor,
         except NotFound as err:
             raise HTTPException(404, str(err)) from None
 
-    # `location` is part of who is asking; it never changes what a reader may see (ADR 0017).
+    # `location` is part of who is asking; it never changes what a reader may see.
     @app.get("/graph/export", response_model=GraphExport)
     def graph_export(role: str = Query(min_length=1), location: str | None = None,
                      include_content: bool = False) -> GraphExport:

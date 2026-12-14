@@ -60,7 +60,7 @@ def see(g, role, facts, location=None):
     return {v.fact.id for v in filter_facts(g, facts, resolve_reader(g, role, location))}
 
 
-def test_a_member_of_a_listed_department_sees_the_source(g):  # T-PERM-07
+def test_a_member_of_a_listed_department_sees_the_source(g):
     f = fact("f1")
     g.stated(f, "SRC-A", [g.chief])
     g.stated(f, "SRC-B", [OFFICE, g.chief])
@@ -68,14 +68,14 @@ def test_a_member_of_a_listed_department_sees_the_source(g):  # T-PERM-07
     assert [s.source_id for s in shown[0].sources] == ["SRC-B"]
 
 
-def test_an_alias_resolves_to_the_role_and_a_fact_only_in_a_restricted_source_is_hidden(g):  # T-PERM-09
+def test_an_alias_resolves_to_the_role_and_a_fact_only_in_a_restricted_source_is_hidden(g):
     f = fact("f1")
     g.stated(f, "SRC-B", [OFFICE, g.chief])
     assert resolve_reader(g, "Driver").role_id == g.driver
     assert see(g, "Driver", [f]) == set()
 
 
-def test_an_unknown_role_sees_nothing_even_in_sources_for_everyone(g):  # T-PERM-10
+def test_an_unknown_role_sees_nothing_even_in_sources_for_everyone(g):
     f = fact("f1")
     g.stated(f, "SRC-A", [ALL])
     reader = resolve_reader(g, "Customer")
@@ -83,7 +83,7 @@ def test_an_unknown_role_sees_nothing_even_in_sources_for_everyone(g):  # T-PERM
     assert see(g, "Truck Driver", [f]) == {"f1"}
 
 
-def test_a_role_listed_by_name_sees_it_at_every_location_and_others_do_not(g):  # T-PERM-11, T-PERM-12, T-PERM-13
+def test_a_role_listed_by_name_sees_it_at_every_location_and_others_do_not(g):
     only_a, only_b = fact("fa"), fact("fb")
     g.stated(only_a, "SRC-A", [g.planner, g.keeper])
     g.stated(only_b, "SRC-B", [g.chief, OFFICE])
@@ -131,7 +131,7 @@ def test_the_filter_keeps_order_and_drops_facts_without_any_source(g):
     assert [v.fact.id for v in filter_facts(g, [c, b, a], resolve_reader(g, "Chief"))] == ["c", "a"]
 
 
-def test_no_read_path_reads_facts_without_the_filter():  # T-PERM-15
+def test_no_read_path_reads_facts_without_the_filter():
     """Query, export and MCP code (anything outside graph/ and ingest/) that reads facts must use filter_facts."""
     import re
     from pathlib import Path
@@ -145,7 +145,7 @@ def test_no_read_path_reads_facts_without_the_filter():  # T-PERM-15
     assert offenders == []
 
 
-def test_a_roles_own_name_beats_another_role_that_lists_it_as_an_alias(g):  # T-PERM-20
+def test_a_roles_own_name_beats_another_role_that_lists_it_as_an_alias(g):
     g.role("dispatcher", [ALL], aliases=["Transport Dispatcher"])
     twin = g.role("Transport Dispatcher", [ALL])
     assert resolve_reader(g, "Transport Dispatcher").role_id == twin

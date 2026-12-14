@@ -82,7 +82,7 @@ def test_alias_hygiene():
     assert not good_alias("dispatcher", "person") and good_alias("dispatcher", "role")
 
 
-def test_the_judge_sees_the_facts_stored_about_each_candidate():  # T-RES-17
+def test_the_judge_sees_the_facts_stored_about_each_candidate():
     seen = []
 
     def fake(task, messages, schema):
@@ -95,7 +95,7 @@ def test_the_judge_sees_the_facts_stored_about_each_candidate():  # T-RES-17
     assert "FACTS: The plan is frozen at 17:30. | Changes need sign-off." in seen[0]
 
 
-def test_an_alias_never_takes_the_own_name_of_another_entity():  # T-RES-18
+def test_an_alias_never_takes_the_own_name_of_another_entity():
     from kg.ingest.resolve import Resolver
 
     roles = [Entity(id="ent:role:1", kind="role", name="Transport Dispatcher"),

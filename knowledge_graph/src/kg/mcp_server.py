@@ -1,4 +1,4 @@
-"""Reader-aware MCP server over stdio (ADR 0002). An agent walks the graph as one reader; every tool needs the
+"""Reader-aware MCP server over stdio. An agent walks the graph as one reader; every tool needs the
 reader's role (and location) and answers from `Exporter` and `Querier`, which sit behind the same permission
 filter as the HTTP API. There is no tool that takes Cypher."""
 

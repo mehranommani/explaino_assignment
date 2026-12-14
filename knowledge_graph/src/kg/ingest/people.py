@@ -1,5 +1,5 @@
 """People, roles and departments named in the source metadata (author, role, interviewer,
-approved_by). The material is the only source of who holds which role (ADR 0009)."""
+approved_by). The material is the only source of who holds which role."""
 
 from dataclasses import dataclass
 

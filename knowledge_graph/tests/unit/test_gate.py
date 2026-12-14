@@ -21,7 +21,7 @@ def run(claims, entities=(), relations=(), gate=None):
 
 
 @pytest.mark.parametrize("type_, passage", [
-    ("example", "Example: Bluebell Gardening GmbH enters an order at 15:30"),                      # T-GATE-01
+    ("example", "Example: Bluebell Gardening GmbH enters an order at 15:30"),
     ("counterfactual", "Had the quote been above 2,000 EUR, the Head of Logistics would have had to approve it"),  # 02
     ("small_talk", "The bakery on the corner is much better"),                                       # 03
     ("anecdote", "Last winter Karl's truck broke down near Passau"),                                 # 04
@@ -51,7 +51,7 @@ def test_entity_named_only_inside_an_example_is_removed_even_if_not_its_subject(
     assert entities == []
 
 
-def test_passage_must_occur_in_the_source_a_fake_one_is_dropped():  # T-GATE-08/09
+def test_passage_must_occur_in_the_source_a_fake_one_is_dropped():
     good, fake = claim(), claim(passage="At 19:00 the tour plan is frozen")
     claims, _, _, dropped = run([good, fake])
     assert len(claims) == 1 and claims[0].passage == good.passage
@@ -111,14 +111,14 @@ def test_speaker_defaults_to_the_source_author_and_kind_follows_statement_type()
     assert (claims[1].speaker_person, claims[1].kind) == ("Bob", "practice")
 
 
-def test_image_source_skips_passage_check_and_caps_confidence():  # T-GATE-10
+def test_image_source_skips_passage_check_and_caps_confidence():
     img = Source(id="IMG-1", kind="image")
     claims, _, _, dropped = run([claim(passage="top left: a box saying freeze 17:30", confidence=0.95)],
                                 gate=Gate(img, has_images=True))
     assert dropped == [] and claims[0].confidence == IMAGE_CONFIDENCE_CAP
 
 
-def test_a_relation_may_cite_the_section_heading_it_sits_under():  # T-GATE-16
+def test_a_relation_may_cite_the_section_heading_it_sits_under():
     src = Source(id="DOC-H", kind="process_document", content="4 The operating day\n\n4.1 Fixed points of the cycle\n\n13:00 call")
     under = dict(from_name="Call", from_kind="step", relation="PART_OF", to_name="Operating day", to_kind="process", order=None)
     ok = ExtractedRelation(**under, passage="Section: 4 The operating day > 4.1 Fixed points of the cycle")

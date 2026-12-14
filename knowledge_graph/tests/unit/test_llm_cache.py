@@ -6,7 +6,7 @@ MSG = [{"role": "user", "content": "hi"}]
 SCHEMA = {"type": "object"}
 
 
-def test_second_identical_call_is_served_from_cache(tmp_path):  # T-LLM-06
+def test_second_identical_call_is_served_from_cache(tmp_path):
     fake = FakeProvider(json_reply={"a": 1}, text_reply="hello")
     llm = CachingProvider(fake, tmp_path)
     assert llm.complete_json("extract", MSG, SCHEMA) == {"a": 1}

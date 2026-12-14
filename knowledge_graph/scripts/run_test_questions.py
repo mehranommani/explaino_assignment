@@ -24,7 +24,7 @@ def short(text: str) -> str:
 def block(q: dict, response: dict | None, problems: list[str], error: str | None) -> str:
     reader = q["reader"]["role"] + (f", {q['reader']['location']}" if q["reader"].get("location") else "")
     out = [f"### {q['id']} — {q['question']}", "",
-           f"Reader: {reader} · as of: {q.get('as_of') or 'today'} · catalog: {', '.join(q.get('catalog', [])) or '-'}", "",
+           f"Reader: {reader} · as of: {q.get('as_of') or 'today'}", "",
            f"**Expected:** {q['expected']}", ""]
     if error:
         return "\n".join(out + [f"**Result:** ❌ {error}", ""])

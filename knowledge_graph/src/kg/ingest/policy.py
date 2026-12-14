@@ -1,4 +1,4 @@
-"""The authority policy as data (ADR 0003, data-model.md). Governance claims become facts on
+"""The authority policy as data. Governance claims become facts on
 `rule_class` entities; `Policy.check` answers "may this role do this to this kind of rule on
 this date?" from the facts that held on that date. No role, person or principle name is in the
 code: only the vocabulary of attributes, ways of changing and change types is fixed."""

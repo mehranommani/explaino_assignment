@@ -1,4 +1,4 @@
-"""The one permission filter every read path goes through (ADR 0009): query, export, MCP.
+"""The one permission filter every read path goes through: query, export, MCP.
 Default deny, decided in code from the graph; the LLM never takes part.
 
 A reader is a role. It may see a source if the role, or a group it belongs to, is listed in the

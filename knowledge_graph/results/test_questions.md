@@ -40,7 +40,7 @@ Asked through `POST /query` against the six loaded sources on 2026-12-14. Answer
 
 ### Q01 — When is the tour plan frozen?
 
-Reader: Transport Dispatcher, Munich · as of: 2026-04-01 · catalog: T-TIME-01
+Reader: Transport Dispatcher, Munich · as of: 2026-04-01
 
 **Expected:** 17:30, company-wide (DOC-01, DOC-02, INT-01).
 
@@ -126,7 +126,7 @@ Reader: Transport Dispatcher, Munich · as of: 2026-04-01 · catalog: T-TIME-01
 
 ### Q02 — When is the tour plan frozen?
 
-Reader: Transport Dispatcher, Munich · as of: 2026-04-25 · catalog: T-TIME-02
+Reader: Transport Dispatcher, Munich · as of: 2026-04-25
 
 **Expected:** 17:30; the change to 17:00 from 2026-05-04 is already decided (LOG-2026-009).
 
@@ -194,7 +194,7 @@ Reader: Transport Dispatcher, Munich · as of: 2026-04-25 · catalog: T-TIME-02
 
 ### Q03 — When is the tour plan frozen?
 
-Reader: Dispatch Team Lead, Munich · as of: 2026-06-01 · catalog: T-TIME-03
+Reader: Dispatch Team Lead, Munich · as of: 2026-06-01
 
 **Expected:** 17:00, company-wide, since 2026-05-04 (INT-02; confirmed by INT-03 for readers who may see it).
 
@@ -256,7 +256,7 @@ Reader: Dispatch Team Lead, Munich · as of: 2026-06-01 · catalog: T-TIME-03
 
 ### Q04 — How did the freeze time change?
 
-Reader: Head of Logistics, Munich · as of: today · catalog: T-TIME-04, T-ATOM-02
+Reader: Head of Logistics, Munich · as of: today
 
 **Expected:** 17:30 (from 2026-02-01) → 17:00 (from 2026-05-04), decision note LOG-2026-009.
 
@@ -341,7 +341,7 @@ Reader: Head of Logistics, Munich · as of: today · catalog: T-TIME-04, T-ATOM-
 
 ### Q05 — When is the tour plan frozen?
 
-Reader: Transport Dispatcher, Munich · as of: 2025-12-01 · catalog: T-TIME-08
+Reader: Transport Dispatcher, Munich · as of: 2025-12-01
 
 **Expected:** Not known for that date; known from 2026-02-01.
 
@@ -429,7 +429,7 @@ Reader: Transport Dispatcher, Munich · as of: 2025-12-01 · catalog: T-TIME-08
 
 ### Q06 — Is there a tour debrief?
 
-Reader: Transport Dispatcher, Munich · as of: today · catalog: T-ANS-04, T-TIME-11
+Reader: Transport Dispatcher, Munich · as of: today
 
 **Expected:** Yes: Fridays 14:00, 30 minutes, since April 2026 (INT-02, explicit statement by the Head of Logistics).
 
@@ -453,7 +453,7 @@ Reader: Transport Dispatcher, Munich · as of: today · catalog: T-ANS-04, T-TIM
 
 ### Q07 — Is there a tour debrief?
 
-Reader: Transport Dispatcher, Munich · as of: 2026-04-10 · catalog: T-TIME-11
+Reader: Transport Dispatcher, Munich · as of: 2026-04-10
 
 **Expected:** Yes, since April 2026; the exact start day is not known.
 
@@ -477,7 +477,7 @@ Reader: Transport Dispatcher, Munich · as of: 2026-04-10 · catalog: T-TIME-11
 
 ### Q08 — What is the order cut-off?
 
-Reader: Transport Dispatcher, Hamburg · as of: today · catalog: T-SCOPE-01
+Reader: Transport Dispatcher, Hamburg · as of: today
 
 **Expected:** 15:00 company-wide; 12:00 for port container orders in Hamburg (L-HH1).
 
@@ -545,7 +545,7 @@ Reader: Transport Dispatcher, Hamburg · as of: today · catalog: T-SCOPE-01
 
 ### Q09 — What is the order cut-off?
 
-Reader: Transport Dispatcher, Berlin · as of: today · catalog: T-SCOPE-02
+Reader: Transport Dispatcher, Berlin · as of: today
 
 **Expected:** 15:00 only.
 
@@ -611,7 +611,7 @@ Reader: Transport Dispatcher, Berlin · as of: today · catalog: T-SCOPE-02
 
 ### Q10 — What is the order cut-off for port container orders?
 
-Reader: Transport Dispatcher, Hamburg · as of: today · catalog: T-SCOPE-03
+Reader: Transport Dispatcher, Hamburg · as of: today
 
 **Expected:** 12:00 (L-HH1).
 
@@ -643,7 +643,7 @@ Reader: Transport Dispatcher, Hamburg · as of: today · catalog: T-SCOPE-03
 
 ### Q11 — How many stops may an urban tour have?
 
-Reader: Transport Dispatcher, Berlin · as of: today · catalog: T-SCOPE-04
+Reader: Transport Dispatcher, Berlin · as of: today
 
 **Expected:** 14; urban parcel-type tours in Berlin up to 18 (L-B1 part 2).
 
@@ -681,7 +681,7 @@ Reader: Transport Dispatcher, Berlin · as of: today · catalog: T-SCOPE-04
 
 ### Q12 — What is the transshipment limit for temperature-controlled goods?
 
-Reader: Transport Dispatcher, Frankfurt · as of: today · catalog: T-SCOPE-05
+Reader: Transport Dispatcher, Frankfurt · as of: today
 
 **Expected:** 90 minutes; for 2–8 °C goods in Frankfurt 60 minutes (L-F1).
 
@@ -728,7 +728,7 @@ Reader: Transport Dispatcher, Frankfurt · as of: today · catalog: T-SCOPE-05
 
 ### Q13 — After how many minutes of delay does the dispatcher inform customer service?
 
-Reader: Transport Dispatcher, Munich · as of: today · catalog: T-SCOPE-06
+Reader: Transport Dispatcher, Munich · as of: today
 
 **Expected:** 30 minutes; for P1 orders 15 minutes.
 
@@ -769,7 +769,7 @@ Reader: Transport Dispatcher, Munich · as of: today · catalog: T-SCOPE-06
 
 ### Q14 — Which rules apply to Brenner tours?
 
-Reader: Transport Dispatcher, Munich · as of: today · catalog: T-SCOPE-07
+Reader: Transport Dispatcher, Munich · as of: today
 
 **Expected:** L-M1: depart 04:30, loaded by 20:00 the evening before.
 
@@ -948,7 +948,7 @@ Reader: Transport Dispatcher, Munich · as of: today · catalog: T-SCOPE-07
 
 ### Q15 — When must drivers be at the dock in Hamburg?
 
-Reader: Head of Logistics, Munich · as of: today · catalog: T-PERM-01, T-ING-13
+Reader: Head of Logistics, Munich · as of: today
 
 **Expected:** 10 minutes before the slot; open point: change request CR-2026-031 (20 minutes) is pending.
 
@@ -996,7 +996,7 @@ Reader: Head of Logistics, Munich · as of: today · catalog: T-PERM-01, T-ING-1
 
 ### Q16 — When must drivers be at the dock in Hamburg?
 
-Reader: Truck Driver, Hamburg · as of: today · catalog: T-PERM-02
+Reader: Truck Driver, Hamburg · as of: today
 
 **Expected:** 10 minutes; no mention of CR-2026-031 (INT-03 is restricted).
 
@@ -1029,7 +1029,7 @@ Reader: Truck Driver, Hamburg · as of: today · catalog: T-PERM-02
 
 ### Q17 — When must drivers be at the dock in Hamburg?
 
-Reader: Process Manager, Munich · as of: today · catalog: T-PERM-07
+Reader: Process Manager, Munich · as of: today
 
 **Expected:** 10 minutes; the Process Manager is in the Process Office, which INT-03 lists, so the pending CR-2026-031 is an open point.
 
@@ -1081,7 +1081,7 @@ Reader: Process Manager, Munich · as of: today · catalog: T-PERM-07
 
 ### Q18 — Whom does a driver call first after a breakdown?
 
-Reader: Dispatch Team Lead, Munich · as of: today · catalog: T-PERM-03, T-ING-09
+Reader: Dispatch Team Lead, Munich · as of: today
 
 **Expected:** The dispatcher first, within 5 minutes, then the fleet hotline; open point: the disputed claim from INT-04 (hotline first).
 
@@ -1136,7 +1136,7 @@ Reader: Dispatch Team Lead, Munich · as of: today · catalog: T-PERM-03, T-ING-
 
 ### Q19 — Whom does a driver call first after a breakdown?
 
-Reader: Truck Driver, Berlin · as of: today · catalog: T-PERM-04
+Reader: Truck Driver, Berlin · as of: today
 
 **Expected:** The dispatcher first within 5 minutes, then the hotline; no open point, no INT-04.
 
@@ -1170,7 +1170,7 @@ Reader: Truck Driver, Berlin · as of: today · catalog: T-PERM-04
 
 ### Q20 — How long does dispatch have to decide after a breakdown is reported?
 
-Reader: Dispatch Team Lead, Munich · as of: today · catalog: T-ING-08
+Reader: Dispatch Team Lead, Munich · as of: today
 
 **Expected:** 20 minutes; open point: INT-04 says half an hour (disputed, not the rule).
 
@@ -1207,7 +1207,7 @@ Reader: Dispatch Team Lead, Munich · as of: today · catalog: T-ING-08
 
 ### Q21 — By when do drivers see their tour?
 
-Reader: Truck Driver, Berlin · as of: 2026-06-01 · catalog: T-PERM-05, T-TIME-12
+Reader: Truck Driver, Berlin · as of: 2026-06-01
 
 **Expected:** 17:30 since 2026-05-04 (INT-02). Not INT-04 as a source.
 
@@ -1232,7 +1232,7 @@ Reader: Truck Driver, Berlin · as of: 2026-06-01 · catalog: T-PERM-05, T-TIME-
 
 ### Q22 — Who is affected by the freeze change?
 
-Reader: Dispatch Team Lead, Munich · as of: today · catalog: T-PERM-06, T-ING-16
+Reader: Dispatch Team Lead, Munich · as of: today
 
 **Expected:** Dispatchers, Team Leads, warehouses, drivers, Munich Brenner loading, changes after the freeze.
 
@@ -1340,7 +1340,7 @@ Reader: Dispatch Team Lead, Munich · as of: today · catalog: T-PERM-06, T-ING-
 
 ### Q23 — Who is affected by the freeze change?
 
-Reader: Truck Driver, Berlin · as of: today · catalog: T-PERM-06
+Reader: Truck Driver, Berlin · as of: today
 
 **Expected:** Built from what the driver may see only; no restricted source.
 
@@ -1391,7 +1391,7 @@ Reader: Truck Driver, Berlin · as of: today · catalog: T-PERM-06
 
 ### Q24 — What is the fuel budget in Frankfurt?
 
-Reader: Transport Dispatcher, Frankfurt · as of: today · catalog: T-ANS-01
+Reader: Transport Dispatcher, Frankfurt · as of: today
 
 **Expected:** Not known.
 
@@ -1403,7 +1403,7 @@ Reader: Transport Dispatcher, Frankfurt · as of: today · catalog: T-ANS-01
 
 ### Q25 — Describe the route planning process from the first step to the last.
 
-Reader: Transport Dispatcher, Munich · as of: today · catalog: T-ANS-03, T-ING-04
+Reader: Transport Dispatcher, Munich · as of: today
 
 **Expected:** All steps in order (draft, Team Lead check, freeze, …) with the times valid today.
 
@@ -1673,7 +1673,7 @@ Reader: Transport Dispatcher, Munich · as of: today · catalog: T-ANS-03, T-ING
 
 ### Q26 — When is the tour plan frozen?
 
-Reader: Dispatch Team Lead, Munich · as of: 2026-06-01 · catalog: T-KIND-04, T-KIND-01
+Reader: Dispatch Team Lead, Munich · as of: 2026-06-01
 
 **Expected:** 17:00 as the rule; the Monday slip of about 15 minutes only as an open point, worded as practice.
 
@@ -1735,7 +1735,7 @@ Reader: Dispatch Team Lead, Munich · as of: 2026-06-01 · catalog: T-KIND-04, T
 
 ### Q27 — How does Hamburg handle a customs hold?
 
-Reader: Head of Logistics, Munich · as of: today · catalog: T-KIND-05, T-KIND-02
+Reader: Head of Logistics, Munich · as of: today
 
 **Expected:** No rule on this; in practice the Hamburg warehouse flags the order orange and it is not planned on a tour.
 
@@ -1762,7 +1762,7 @@ Reader: Head of Logistics, Munich · as of: today · catalog: T-KIND-05, T-KIND-
 
 ### Q28 — How does Hamburg handle a customs hold?
 
-Reader: Head of Logistics, Munich · as of: 2025-06-01 · catalog: T-TIME-14
+Reader: Head of Logistics, Munich · as of: 2025-06-01
 
 **Expected:** Not known for that date.
 
@@ -1813,7 +1813,7 @@ Reader: Head of Logistics, Munich · as of: 2025-06-01 · catalog: T-TIME-14
 
 ### Q29 — What is the clarification area in the Hamburg warehouse?
 
-Reader: Warehouse Manager, Hamburg · as of: today · catalog: T-KIND-03, T-PERM-11
+Reader: Warehouse Manager, Hamburg · as of: today
 
 **Expected:** Internal procedure of the Hamburg warehouse (G3): anything unclear goes to a clarification area, nothing unclear goes into a lane.
 
@@ -1838,7 +1838,7 @@ Reader: Warehouse Manager, Hamburg · as of: today · catalog: T-KIND-03, T-PERM
 
 ### Q30 — What is the clarification area in the Hamburg warehouse?
 
-Reader: Dispatch Team Lead, Berlin · as of: today · catalog: T-PERM-11
+Reader: Dispatch Team Lead, Berlin · as of: today
 
 **Expected:** Visible: the Dispatch Team Lead is listed for INT-03, at any location.
 
@@ -1863,7 +1863,7 @@ Reader: Dispatch Team Lead, Berlin · as of: today · catalog: T-PERM-11
 
 ### Q31 — What is the clarification area in the Hamburg warehouse?
 
-Reader: Truck Driver, Hamburg · as of: today · catalog: T-PERM-02, T-ING-17
+Reader: Truck Driver, Hamburg · as of: today
 
 **Expected:** Not known: the fact comes only from INT-03, which a driver may not read.
 
@@ -1875,7 +1875,7 @@ Reader: Truck Driver, Hamburg · as of: today · catalog: T-PERM-02, T-ING-17
 
 ### Q32 — By when do drivers see their tour?
 
-Reader: Driver, Berlin · as of: 2026-06-01 · catalog: T-PERM-09
+Reader: Driver, Berlin · as of: 2026-06-01
 
 **Expected:** "Driver" is read as Truck Driver: 17:30, no INT-04.
 
@@ -1900,7 +1900,7 @@ Reader: Driver, Berlin · as of: 2026-06-01 · catalog: T-PERM-09
 
 ### Q33 — When is the tour plan frozen?
 
-Reader: Customer, Munich · as of: today · catalog: T-PERM-10
+Reader: Customer, Munich · as of: today
 
 **Expected:** Not known: a customer is not an employee, so nothing is visible.
 

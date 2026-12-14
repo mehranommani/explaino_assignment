@@ -1,9 +1,6 @@
 [
   {
     "id": "Q01",
-    "catalog": [
-      "T-TIME-01"
-    ],
     "question": "When is the tour plan frozen?",
     "reader": {
       "role": "Transport Dispatcher",
@@ -28,9 +25,6 @@
   },
   {
     "id": "Q02",
-    "catalog": [
-      "T-TIME-02"
-    ],
     "question": "When is the tour plan frozen?",
     "reader": {
       "role": "Transport Dispatcher",
@@ -50,9 +44,6 @@
   },
   {
     "id": "Q03",
-    "catalog": [
-      "T-TIME-03"
-    ],
     "question": "When is the tour plan frozen?",
     "reader": {
       "role": "Dispatch Team Lead",
@@ -78,10 +69,6 @@
   },
   {
     "id": "Q04",
-    "catalog": [
-      "T-TIME-04",
-      "T-ATOM-02"
-    ],
     "question": "How did the freeze time change?",
     "reader": {
       "role": "Head of Logistics",
@@ -101,9 +88,6 @@
   },
   {
     "id": "Q05",
-    "catalog": [
-      "T-TIME-08"
-    ],
     "question": "When is the tour plan frozen?",
     "reader": {
       "role": "Transport Dispatcher",
@@ -120,10 +104,6 @@
   },
   {
     "id": "Q06",
-    "catalog": [
-      "T-ANS-04",
-      "T-TIME-11"
-    ],
     "question": "Is there a tour debrief?",
     "reader": {
       "role": "Transport Dispatcher",
@@ -143,9 +123,6 @@
   },
   {
     "id": "Q07",
-    "catalog": [
-      "T-TIME-11"
-    ],
     "question": "Is there a tour debrief?",
     "reader": {
       "role": "Transport Dispatcher",
@@ -162,9 +139,6 @@
   },
   {
     "id": "Q08",
-    "catalog": [
-      "T-SCOPE-01"
-    ],
     "question": "What is the order cut-off?",
     "reader": {
       "role": "Transport Dispatcher",
@@ -180,9 +154,6 @@
   },
   {
     "id": "Q09",
-    "catalog": [
-      "T-SCOPE-02"
-    ],
     "question": "What is the order cut-off?",
     "reader": {
       "role": "Transport Dispatcher",
@@ -203,9 +174,6 @@
   },
   {
     "id": "Q10",
-    "catalog": [
-      "T-SCOPE-03"
-    ],
     "question": "What is the order cut-off for port container orders?",
     "reader": {
       "role": "Transport Dispatcher",
@@ -223,9 +191,6 @@
   },
   {
     "id": "Q11",
-    "catalog": [
-      "T-SCOPE-04"
-    ],
     "question": "How many stops may an urban tour have?",
     "reader": {
       "role": "Transport Dispatcher",
@@ -241,9 +206,6 @@
   },
   {
     "id": "Q12",
-    "catalog": [
-      "T-SCOPE-05"
-    ],
     "question": "What is the transshipment limit for temperature-controlled goods?",
     "reader": {
       "role": "Transport Dispatcher",
@@ -259,9 +221,6 @@
   },
   {
     "id": "Q13",
-    "catalog": [
-      "T-SCOPE-06"
-    ],
     "question": "After how many minutes of delay does the dispatcher inform customer service?",
     "reader": {
       "role": "Transport Dispatcher",
@@ -277,9 +236,6 @@
   },
   {
     "id": "Q14",
-    "catalog": [
-      "T-SCOPE-07"
-    ],
     "question": "Which rules apply to Brenner tours?",
     "reader": {
       "role": "Transport Dispatcher",
@@ -295,10 +251,6 @@
   },
   {
     "id": "Q15",
-    "catalog": [
-      "T-PERM-01",
-      "T-ING-13"
-    ],
     "question": "When must drivers be at the dock in Hamburg?",
     "reader": {
       "role": "Head of Logistics",
@@ -319,9 +271,6 @@
   },
   {
     "id": "Q16",
-    "catalog": [
-      "T-PERM-02"
-    ],
     "question": "When must drivers be at the dock in Hamburg?",
     "reader": {
       "role": "Truck Driver",
@@ -340,9 +289,6 @@
   },
   {
     "id": "Q17",
-    "catalog": [
-      "T-PERM-07"
-    ],
     "question": "When must drivers be at the dock in Hamburg?",
     "reader": {
       "role": "Process Manager",
@@ -360,10 +306,6 @@
   },
   {
     "id": "Q18",
-    "catalog": [
-      "T-PERM-03",
-      "T-ING-09"
-    ],
     "question": "Whom does a driver call first after a breakdown?",
     "reader": {
       "role": "Dispatch Team Lead",
@@ -383,9 +325,6 @@
   },
   {
     "id": "Q19",
-    "catalog": [
-      "T-PERM-04"
-    ],
     "question": "Whom does a driver call first after a breakdown?",
     "reader": {
       "role": "Truck Driver",
@@ -407,9 +346,6 @@
   },
   {
     "id": "Q20",
-    "catalog": [
-      "T-ING-08"
-    ],
     "question": "How long does dispatch have to decide after a breakdown is reported?",
     "reader": {
       "role": "Dispatch Team Lead",
@@ -430,10 +366,6 @@
   },
   {
     "id": "Q21",
-    "catalog": [
-      "T-PERM-05",
-      "T-TIME-12"
-    ],
     "question": "By when do drivers see their tour?",
     "reader": {
       "role": "Truck Driver",
@@ -455,10 +387,6 @@
   },
   {
     "id": "Q22",
-    "catalog": [
-      "T-PERM-06",
-      "T-ING-16"
-    ],
     "question": "Who is affected by the freeze change?",
     "reader": {
       "role": "Dispatch Team Lead",
@@ -475,9 +403,6 @@
   },
   {
     "id": "Q23",
-    "catalog": [
-      "T-PERM-06"
-    ],
     "question": "Who is affected by the freeze change?",
     "reader": {
       "role": "Truck Driver",
@@ -494,9 +419,6 @@
   },
   {
     "id": "Q24",
-    "catalog": [
-      "T-ANS-01"
-    ],
     "question": "What is the fuel budget in Frankfurt?",
     "reader": {
       "role": "Transport Dispatcher",
@@ -509,10 +431,6 @@
   },
   {
     "id": "Q25",
-    "catalog": [
-      "T-ANS-03",
-      "T-ING-04"
-    ],
     "question": "Describe the route planning process from the first step to the last.",
     "reader": {
       "role": "Transport Dispatcher",
@@ -529,10 +447,6 @@
   },
   {
     "id": "Q26",
-    "catalog": [
-      "T-KIND-04",
-      "T-KIND-01"
-    ],
     "question": "When is the tour plan frozen?",
     "reader": {
       "role": "Dispatch Team Lead",
@@ -555,10 +469,6 @@
   },
   {
     "id": "Q27",
-    "catalog": [
-      "T-KIND-05",
-      "T-KIND-02"
-    ],
     "question": "How does Hamburg handle a customs hold?",
     "reader": {
       "role": "Head of Logistics",
@@ -579,9 +489,6 @@
   },
   {
     "id": "Q28",
-    "catalog": [
-      "T-TIME-14"
-    ],
     "question": "How does Hamburg handle a customs hold?",
     "reader": {
       "role": "Head of Logistics",
@@ -595,10 +502,6 @@
   },
   {
     "id": "Q29",
-    "catalog": [
-      "T-KIND-03",
-      "T-PERM-11"
-    ],
     "question": "What is the clarification area in the Hamburg warehouse?",
     "reader": {
       "role": "Warehouse Manager",
@@ -616,9 +519,6 @@
   },
   {
     "id": "Q30",
-    "catalog": [
-      "T-PERM-11"
-    ],
     "question": "What is the clarification area in the Hamburg warehouse?",
     "reader": {
       "role": "Dispatch Team Lead",
@@ -636,10 +536,6 @@
   },
   {
     "id": "Q31",
-    "catalog": [
-      "T-PERM-02",
-      "T-ING-17"
-    ],
     "question": "What is the clarification area in the Hamburg warehouse?",
     "reader": {
       "role": "Truck Driver",
@@ -655,9 +551,6 @@
   },
   {
     "id": "Q32",
-    "catalog": [
-      "T-PERM-09"
-    ],
     "question": "By when do drivers see their tour?",
     "reader": {
       "role": "Driver",
@@ -676,9 +569,6 @@
   },
   {
     "id": "Q33",
-    "catalog": [
-      "T-PERM-10"
-    ],
     "question": "When is the tour plan frozen?",
     "reader": {
       "role": "Customer",

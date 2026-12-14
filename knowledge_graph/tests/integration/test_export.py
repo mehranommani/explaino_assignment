@@ -41,7 +41,7 @@ def zz(items, key="id"):
     return {i[key] for i in items if str(i[key]).startswith("ZZ-TEST")}
 
 
-def test_the_export_for_a_driver_has_no_chief_only_source_or_fact(client):  # T-PERM-08
+def test_the_export_for_a_driver_has_no_chief_only_source_or_fact(client):
     r = client.get("/graph/export", params={"role": DRIVER, "location": BERLIN})
     data = r.json()
     assert zz(data["sources"]) == OPEN_SOURCES and data["reader"] == {"role": DRIVER, "location": BERLIN, "known": True}
@@ -51,7 +51,7 @@ def test_the_export_for_a_driver_has_no_chief_only_source_or_fact(client):  # T-
     assert {s["source_id"] for f in data["facts"] for s in f["sources"]} <= {s["id"] for s in data["sources"]}
 
 
-def test_the_export_for_the_chief_holds_every_node_and_edge_of_the_company(client, repo):  # T-PERM-08
+def test_the_export_for_the_chief_holds_every_node_and_edge_of_the_company(client, repo):
     data = export(client, CHIEF)
     assert zz(data["sources"]) == OPEN_SOURCES | CHIEF_ONLY
     in_zz = {r["fact_id"] for r in repo.fact_sources([f.id for f in repo.all_facts()]) if r["source_id"].startswith("ZZ-TEST")}
@@ -64,7 +64,7 @@ def test_the_export_for_the_chief_holds_every_node_and_edge_of_the_company(clien
     assert edges and edges <= {(r["type"], r["from_id"], r["to_id"]) for r in data["relationships"]}
 
 
-def test_what_names_a_hidden_source_is_blanked_for_the_driver_and_kept_for_the_chief(client):  # T-PERM-08
+def test_what_names_a_hidden_source_is_blanked_for_the_driver_and_kept_for_the_chief(client):
     def secret_plan(role):
         return next(e for e in export(client, role)["entities"] if e["name"] == P + "Secret plan")
 
@@ -72,7 +72,7 @@ def test_what_names_a_hidden_source_is_blanked_for_the_driver_and_kept_for_the_c
     assert not {r["properties"].get("source_id") for r in export(client, DRIVER)["relationships"]} & CHIEF_ONLY
 
 
-def test_the_text_of_a_source_comes_only_when_asked_and_only_for_visible_sources(client):  # T-PERM-08
+def test_the_text_of_a_source_comes_only_when_asked_and_only_for_visible_sources(client):
     assert all(s["content"] is None for s in export(client, CHIEF)["sources"])
     chief = {s["id"]: s["content"] for s in export(client, CHIEF, include_content="true")["sources"]}
     assert chief["ZZ-TEST-SEC"] == "text of ZZ-TEST-SEC"
@@ -80,7 +80,7 @@ def test_the_text_of_a_source_comes_only_when_asked_and_only_for_visible_sources
     assert "ZZ-TEST-SEC" not in driver and driver["ZZ-TEST-HEAD"] == "text of ZZ-TEST-HEAD"
 
 
-def test_an_unknown_role_gets_an_empty_export(client):  # T-PERM-02
+def test_an_unknown_role_gets_an_empty_export(client):
     data = export(client, "Nobody Known")
     assert data["reader"]["known"] is False
     assert data["entities"] == data["facts"] == data["sources"] == data["relationships"] == []
@@ -91,7 +91,7 @@ def test_the_export_needs_a_role(client):
     assert client.get("/graph/export", params={"role": ""}).status_code == 422
 
 
-def test_the_listing_is_filtered_by_entity_status_kind_and_date(client):  # T-PERM-08
+def test_the_listing_is_filtered_by_entity_status_kind_and_date(client):
     def listing(role, **params):
         r = client.get("/graph/facts", params={"role": role, **params})
         assert r.status_code == 200
@@ -117,11 +117,11 @@ def test_the_listing_rejects_bad_filters_and_unknown_entities(client):
     assert client.get("/graph/facts", params={"role": CHIEF, "entity": "No such thing"}).status_code == 404
 
 
-def test_the_location_of_the_reader_changes_nothing_a_reader_may_see(client):  # T-PERM-08
+def test_the_location_of_the_reader_changes_nothing_a_reader_may_see(client):
     assert export(client, DRIVER, location=BERLIN)["facts"] == export(client, DRIVER)["facts"]
 
 
-def test_the_dropped_list_goes_to_admins_who_may_see_the_source(client):  # T-PERM-08
+def test_the_dropped_list_goes_to_admins_who_may_see_the_source(client):
     chief = client.get("/graph/sources/ZZ-TEST-SEC/dropped", params={"role": CHIEF})
     assert chief.status_code == 200 and chief.json()["source_id"] == "ZZ-TEST-SEC"
     assert [d["statement"] for d in chief.json()["dropped"]] == [SECRET_TALK.statement]
@@ -130,7 +130,7 @@ def test_the_dropped_list_goes_to_admins_who_may_see_the_source(client):  # T-PE
     assert [d["statement"] for d in planner.json()["dropped"]] == [OPEN_TALK.statement]
 
 
-def test_the_dropped_list_is_refused_to_other_roles_and_hidden_from_admins_who_cannot_see_the_source(client):  # T-PERM-08
+def test_the_dropped_list_is_refused_to_other_roles_and_hidden_from_admins_who_cannot_see_the_source(client):
     assert client.get("/graph/sources/ZZ-TEST-HEAD/dropped", params={"role": DRIVER}).status_code == 403
     assert client.get("/graph/sources/ZZ-TEST-HEAD/dropped", params={"role": "Nobody Known"}).status_code == 403
     assert client.get("/graph/sources/ZZ-TEST-SEC/dropped", params={"role": PLANNER}).status_code == 404

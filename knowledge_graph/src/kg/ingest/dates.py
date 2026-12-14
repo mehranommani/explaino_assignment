@@ -1,4 +1,4 @@
-"""Dates of a claim (ADR 0010, 0011): which date starts its validity, how precise it is, and
+"""Dates of a claim: which date starts its validity, how precise it is, and
 how far to trust it. Pure functions, no I/O."""
 
 import re

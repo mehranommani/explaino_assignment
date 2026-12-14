@@ -2,7 +2,7 @@
 value under other entities and properties, as the same sentence is often filed under several names. Without
 this step the change would open a new point and supersede nothing. Facts that say the old value are found by
 meaning across the graph, the model judges the wording, and code points a copy of the claim at each point where
-one conflicts, so the normal decision (authority, dates, supersession) runs there (ADR 0023)."""
+one conflicts, so the normal decision (authority, dates, supersession) runs there."""
 
 from collections.abc import Callable
 from dataclasses import replace

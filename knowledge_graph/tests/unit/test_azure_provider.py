@@ -80,7 +80,7 @@ def test_image_is_sent_as_data_url_on_last_user_message():
     assert content[1]["image_url"]["url"].startswith("data:image/png;base64,")
 
 
-def test_an_answer_cut_off_at_the_token_limit_is_reported_as_truncated_not_as_bad_json():  # T-GATE-15
+def test_an_answer_cut_off_at_the_token_limit_is_reported_as_truncated_not_as_bad_json():
     client = FakeClient([('{"n": ', "length")])
     with pytest.raises(LLMTruncated):
         AzureOpenAIProvider(_settings(), client).complete_json("extract", MSG, SCHEMA)

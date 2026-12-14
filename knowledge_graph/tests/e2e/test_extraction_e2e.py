@@ -34,7 +34,7 @@ def run(llm, source, known=None, **kw):
     return extract_source(llm, source, chunk_source(source), known, **kw)
 
 
-def test_anecdote_and_small_talk_are_dropped_the_rule_is_kept(llm):  # T-GATE-03, T-GATE-04
+def test_anecdote_and_small_talk_are_dropped_the_rule_is_kept(llm):
     src = interview(
         "Late port orders always go into the plan for the day after next, that is the rule here in Hamburg. "
         "Last winter Karl's truck broke down near Passau and we lost two hours, what a day. "
@@ -48,7 +48,7 @@ def test_anecdote_and_small_talk_are_dropped_the_rule_is_kept(llm):  # T-GATE-03
     assert "anecdote" in types and "small_talk" in types, out.dropped
 
 
-def test_example_and_counterfactual_are_dropped_no_example_entity(llm):  # T-GATE-01, T-GATE-02
+def test_example_and_counterfactual_are_dropped_no_example_entity(llm):
     section = ("Orders entered after 15:00 are planned for the day after next.\n\n"
                "Example: Bluebell Gardening GmbH enters an order at 15:30. It is planned for the day after next.\n\n"
                "Had the quote been above 5,000 EUR, the Head of Logistics would have had to approve it.")
@@ -62,7 +62,7 @@ def test_example_and_counterfactual_are_dropped_no_example_entity(llm):  # T-GAT
     assert all("bluebell" not in e.name.lower() for e in out.entities)
 
 
-def test_relative_date_is_resolved_against_the_source_date(llm):  # T-GATE-05 (date part), T-TIME
+def test_relative_date_is_resolved_against_the_source_date(llm):
     src = interview("Since Monday the list comes at five, 17:00. Until last week it was 17:30.",
                     "When does the loading list reach you?")
     known = [KnownEntity("Loading list", "document", ("Ladeliste",))]
@@ -94,7 +94,7 @@ def _sketch() -> bytes:
     return out.getvalue()
 
 
-def test_image_source_gives_claims_with_capped_confidence(llm):  # T-GATE-10
+def test_image_source_gives_claims_with_capped_confidence(llm):
     src = Source(id="IMG-E2E", kind="image", date=date(2026, 6, 1), author="Ann Author", role="Process Manager",
                  location="Munich")
     out = run(llm, src, images=[ImageInput(_sketch())])
