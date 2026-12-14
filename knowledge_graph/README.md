@@ -188,7 +188,9 @@ fast and free.
 - Entity names of restricted sources are visible in the export to every known reader; their statements and
   passages are not.
 - Loading the same folder into an empty graph twice gives the same statements, but about 7% of facts land on a
-  differently named entity, so ids differ between loads. Loading the same source twice into one graph changes nothing.
+  differently named entity, so ids differ between loads. The 33 questions pass on every load, but a decision that
+  depends on where a claim lands can differ: the removal end-to-end test failed in one of three runs. Loading the
+  same source twice into one graph changes nothing.
 - Tables inside PDFs are only partly extracted.
 - Ingest costs about 1.20 USD per interview; a lighter extraction prompt (see below) is the largest saving left.
   A question costs about 0.01 USD.
