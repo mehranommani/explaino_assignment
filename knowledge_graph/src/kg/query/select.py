@@ -1,12 +1,12 @@
-"""Steps 4 to 6 of a query, pure code with no LLM: time, scope, sort. The input is already
-permission-filtered; what is not here cannot reach the answer.
+"""Steps 4 to 6 of a query: time, place and sorting. Only code, no model. The input is already
+filtered for the reader, so what is not here cannot reach the answer.
 
-- Time: a rule is in force on a day if that day is inside its validity window. `later` holds rules that
-  start after the day, so "not known for that date" can say when the knowledge starts.
-- Scope: a fact applies if its location is one the question is about. A more specific fact on
-  the same point overrides a general one (a location exception over the company rule); a conditional
-  exception overrides it only when the question names the condition, otherwise both are shown.
-- Sort: rule + in force -> answer; disputed, proposed and practice -> open points."""
+- Time: a rule is in force on a day if that day is inside its dates. `later` holds rules that start after the day,
+  so "not known for that date" can say when the knowledge starts.
+- Place: a fact applies if its location is one the question is about. A more specific fact for the same point
+  overrides a general one (a location exception over the company rule). A conditional exception overrides it only
+  when the question names the condition; otherwise both are shown.
+- Sorting: a rule in force goes into the answer. Disputed, proposed and practice items become open points."""
 
 import datetime as dt
 from dataclasses import dataclass, field

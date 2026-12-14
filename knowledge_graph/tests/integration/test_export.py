@@ -1,7 +1,6 @@
 """GET /graph/export, /graph/facts and /graph/sources/{id}/dropped against Neo4j. The made-up company of
-query_world.py is written by the real ingest pipeline; its Chief stands in for the Head of Logistics and
-may read dropped lists. The ids that matter are ZZ-TEST-*, so a graph that also holds other data does not
-change what is asserted."""
+query_world.py is written by the real ingest pipeline. Its Chief stands in for the Head of Logistics and may read
+dropped lists. Only ids that start with ZZ-TEST count, so other data in the graph changes nothing."""
 
 import pytest
 from fastapi.testclient import TestClient

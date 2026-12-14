@@ -1,6 +1,6 @@
-"""The MCP tools against Neo4j, over the made-up company of query_world.py: an agent acting as one reader sees what
-that reader may see and nothing else. The tools run in-process through an in-memory MCP session, so the protocol
-(tool list, input schemas, errors) is part of what is tested."""
+"""The MCP tools against Neo4j, over the made-up company of query_world.py: an agent acting as one reader
+sees what that reader may see, and nothing else. The tools run in-process through an in-memory MCP session, so the
+tool list, the input schemas and the errors are tested too."""
 
 import datetime as dt
 

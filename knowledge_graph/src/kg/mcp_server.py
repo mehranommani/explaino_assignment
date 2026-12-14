@@ -1,6 +1,6 @@
-"""Reader-aware MCP server over stdio. An agent walks the graph as one reader; every tool needs the
-reader's role (and location) and answers from `Exporter` and `Querier`, which sit behind the same permission
-filter as the HTTP API. There is no tool that takes Cypher."""
+"""MCP server over stdio: an agent walks the graph as one reader. Every tool needs the reader's role
+(and location) and answers through `Exporter` and `Querier`, which use the same permission filter as the HTTP API.
+There is no tool that takes Cypher."""
 
 import datetime as dt
 import logging

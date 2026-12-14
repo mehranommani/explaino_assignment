@@ -1,7 +1,7 @@
-"""POST /query logic against Neo4j. The world is made up and written by the real ingest pipeline with
-scripted extraction; the LLM of the query is scripted too: it "understands" what a test tells it and
-"answers" by repeating the facts it was given, so what the tests check is what the code did before and
-after it: permission, time, scope, sort, post-check. Real-model answers are checked in the end-to-end tests."""
+"""POST /query logic against Neo4j. The company is made up and written by the real ingest pipeline with
+scripted extraction. The model of the query is scripted too: it "understands" what a test tells it and "answers" by
+repeating the facts it was given. So the tests check what the code does before and after the model: permission,
+time, place, sorting and the answer check. Real-model answers are checked in the end-to-end tests."""
 
 import re
 from datetime import date

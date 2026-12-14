@@ -1,5 +1,5 @@
-"""Looking up entities, walking one relationship and reading a fact's history as a reader (the MCP tools stand on
-these), on the in-memory company of test_export.py: what only the secret source stated must not show up."""
+"""Entity lookup, following one kind of link and reading the history of a fact, as one reader (the MCP
+tools use these), on the in-memory company of test_export.py. What only the secret source said must never show up."""
 
 import pytest
 

@@ -1,6 +1,6 @@
-"""How a claim relates to the facts already at its point: it says the same in other words, it conflicts
-with them (another value of the same property), or it can hold beside them (another aspect, case or item).
-The model reads the wording; code keeps the numbers and decides what follows."""
+"""How a new claim relates to the facts already at its point: it says the same in other words, it
+conflicts (another value for the same thing), or it fits beside them (another case or aspect). The model reads the
+wording. The code checks the numbers and decides what follows."""
 
 import re
 from concurrent.futures import ThreadPoolExecutor

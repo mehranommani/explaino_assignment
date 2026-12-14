@@ -1,6 +1,6 @@
-"""LLM judge for "is this the same thing?" (entities) and "is this the same attribute?".
-Called in batches and only for what exact matching could not settle. The judge may only
-pick one of the offered ids; anything else counts as "no match"."""
+"""Asks the model "is this the same thing?" for entities and "is this the same attribute?". Only
+for what exact matching could not settle, and in batches. The model may only pick one of the ids it is offered;
+anything else counts as "no match"."""
 
 from dataclasses import dataclass, field
 

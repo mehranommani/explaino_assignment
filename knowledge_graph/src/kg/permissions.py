@@ -1,10 +1,10 @@
-"""The one permission filter every read path goes through: query, export, MCP.
-Default deny, decided in code from the graph; the LLM never takes part.
+"""The one permission filter that every read goes through: query, export and MCP. The default is
+deny. It is decided in code from the graph; the model never takes part.
 
-A reader is a role. It may see a source if the role, or a group it belongs to, is listed in the
-source's `visible_to` (stored as VISIBLE_TO links). A fact is visible if at least one of its sources
-is; only the visible sources and passages leave this module, and what came from a hidden source
-(who stated it and why it counts) is blanked. The location of the reader plays no part."""
+A reader is a role. It may see a source if the role, or a group it belongs to, is listed in the source's
+`visible_to`. A fact is visible if at least one of its sources is. Only visible sources and passages leave this
+module, and anything that came from a hidden source (who said it, why it counts) is blanked. The reader's location
+plays no part."""
 
 from dataclasses import dataclass, field
 from datetime import date

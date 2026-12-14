@@ -1,5 +1,5 @@
-"""Split a Source into chunks for extraction. Chunks never cut a sentence: they break only
-at paragraph, heading or turn boundaries. Offsets point into Source.content."""
+"""Cuts a source into parts for extraction. A part never cuts a sentence in half: it breaks only
+at a paragraph, a heading or a new speaker. Offsets point into the source text."""
 
 import re
 from dataclasses import dataclass, replace

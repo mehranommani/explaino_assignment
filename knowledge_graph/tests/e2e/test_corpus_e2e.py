@@ -1,6 +1,6 @@
-"""What the six real sources leave in the graph, checked case by case
-(kind, time, scope, permissions, labels). Runs on the graph the `company` fixture loads once, before any later source is
-ingested (this module sorts before test_unseen_e2e). The sources are not published: without data/ it is skipped."""
+"""What the six real sources leave in the graph, checked case by case (kind, time, scope, permissions,
+labels). It uses the graph that the `company` fixture loads once, before any later source is added (this module
+sorts before test_unseen_e2e). The sources are not published: without data/ it is skipped."""
 
 import pytest
 

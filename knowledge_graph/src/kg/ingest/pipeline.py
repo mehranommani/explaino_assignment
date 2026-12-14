@@ -1,6 +1,6 @@
-"""One source through the whole chain: parse result -> chunks -> extract -> gate -> resolve ->
-decide -> write -> affected -> report. The LLM steps run first; everything that changes facts
-runs in one transaction, so a failure leaves nothing of the source behind."""
+"""One source from start to end: read, cut, extract, gate, match names, decide, write, find what is
+affected, report. The model steps run first. Everything that changes facts happens in one transaction, so a failure
+leaves nothing of the source behind."""
 
 import threading
 from collections.abc import Callable

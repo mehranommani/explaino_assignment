@@ -1,5 +1,5 @@
-"""Apply decisions to the graph. The repository passed in is the open transaction of one source,
-so a failure anywhere leaves nothing of that source behind."""
+"""Applies the decisions to the graph. The repository passed in is the open transaction of one
+source, so a failure anywhere leaves nothing of that source behind."""
 
 from datetime import date
 

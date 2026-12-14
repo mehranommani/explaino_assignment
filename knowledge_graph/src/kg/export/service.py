@@ -1,7 +1,8 @@
-"""Looking at the graph as a reader: the export, the fact listing and the relevance gate's dropped list.
-Everything a reader gets comes through `kg.permissions`: facts through `filter_facts`, sources
-through `visible_source_ids`. What can name a hidden source (an id, a free-text reason, a description)
-is blanked or left out, so the export holds nothing that only a hidden source said."""
+"""Looking at the graph as one reader: the export, the fact list and the list of what the gate dropped.
+Every fact and source goes through the permission filter first (`kg.permissions`). Anything that could point to a
+hidden source, such as its id, a reason or a description, is blanked or left out. So nothing that only a hidden
+source said can leak. This module also has the lookups the MCP tools use: find entities, follow one kind of link,
+read the history of a fact."""
 
 import datetime as dt
 

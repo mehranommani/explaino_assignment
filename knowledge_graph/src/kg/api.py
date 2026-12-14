@@ -1,4 +1,4 @@
-"""HTTP API. Endpoints are added task by task."""
+"""HTTP API: ingest, query and the read-only views of the graph."""
 
 import datetime as dt
 from collections.abc import Callable, Sequence

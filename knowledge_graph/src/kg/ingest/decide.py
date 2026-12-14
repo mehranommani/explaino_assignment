@@ -1,6 +1,6 @@
-"""Decision engine: for one resolved claim, decide what happens to the graph and why.
-Pure: it reads the facts it is given and the authority check, and returns a Decision; it
-writes nothing and calls no LLM. The writer applies the decisions."""
+"""Decides what happens to each claim: add it, confirm it, replace an old value, mark it disputed,
+keep it pending, or end a value, and why. It only reads the facts it is given and the authority check, and returns
+a decision. It writes nothing and never calls the model. The writer applies the decisions."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -216,9 +216,9 @@ def _practice(x: _Ctx, point: list[Fact]) -> Decision:
 
 
 def _end(x: _Ctx, existing: list[Fact]) -> Decision | None:
-    """Ends what the claim names: the fact with its value, else the facts of its attribute, else (a removal
-    that names no attribute of ours) what is valid about the subject, a practice as well as a rule: a decision
-    that a meeting ends ends the meeting people hold. Never what this source itself just stated:
+    """Ends what the claim names. In order: the fact with that value; else the facts of that attribute; else (a
+    removal that names no attribute we know) everything valid about the subject, practices as well as rules, because a
+    decision that a meeting ends also ends the meeting people hold. It never ends what this same source just stated:
     "17:30 until 4 May" ends the old time, not the new one."""
     if x.verdict.result != "allowed":
         return None

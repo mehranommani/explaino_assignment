@@ -1,6 +1,6 @@
-"""Scripted ingestion for integration tests: the extraction is given, everything after it is real
-(resolution, decisions, writing, Neo4j). Roles, steps and rules are made up.
-`run` skips when the graph holds real governance for "company-wide rule"."""
+"""Scripted ingestion for integration tests: the extraction is given and everything after it is real
+(name matching, decisions, writing, Neo4j). Roles, steps and rules are made up. `run` skips when the graph holds
+real governance for "company-wide rule"."""
 
 from datetime import date
 

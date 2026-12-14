@@ -1,5 +1,5 @@
-"""Extraction prompt. SYSTEM is fixed (byte-identical for every call, so it caches); everything
-that varies goes in the user message. Bump PROMPT_VERSION when SYSTEM changes."""
+"""The extraction prompt. SYSTEM never changes between calls, so the model provider can cache it.
+Everything that varies goes in the user message. Raise PROMPT_VERSION when SYSTEM changes."""
 
 from kg.graph.models import Source
 from kg.ingest.chunk import Chunk

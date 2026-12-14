@@ -1,7 +1,7 @@
-"""POST /query: reader -> understand (LLM) -> find + permission -> time, scope, sort -> answer (LLM) ->
-post-check. The answer text is the LLM's paragraph on the rules in force plus open points worded by code;
-`facts` holds the rules the paragraph cites, `open_points` everything disputed, pending or practice that
-touches the question. Nothing the reader may not see reaches the LLM or the response."""
+"""POST /query: reader -> understand (model) -> find and filter -> time, place, sorting -> write the
+answer (model) -> check. The answer text is the model's paragraph on the rules in force, plus open points worded by
+code. `facts` holds the rules the paragraph cites. `open_points` holds everything disputed, pending or practice that
+touches the question. Nothing the reader may not see reaches the model or the response."""
 
 import datetime as dt
 from collections.abc import Callable

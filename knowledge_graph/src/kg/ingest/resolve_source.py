@@ -1,5 +1,5 @@
-"""Resolve everything an extraction names: subjects, scope, speakers, entities, relations,
-attributes. Writes entities and their plain relations; returns claims ready for the decision step."""
+"""Matches everything an extraction names: subjects, places, speakers, entities, relations and
+attributes. Writes the entities and their plain links, and returns claims that are ready for the decision step."""
 
 from dataclasses import dataclass, field
 

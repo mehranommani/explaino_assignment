@@ -1,8 +1,9 @@
-"""Step 7 of a query: the LLM writes the answer from the numbered facts it is given and nothing else.
-It sees only permission-filtered rules in force (or starting later); open points are worded by code
-and appended by the service, so a disputed, pending or practice item can never be stated as the rule.
-A post-check in code keeps the answer honest: every marker is a given fact, at least one is cited, and
-no time of day appears that no fact contains. One retry, then a plain listing of the facts."""
+"""Step 7 of a query: the model writes the answer from the numbered facts it is given, and nothing
+else. It sees only rules that are in force (or start later) and that the reader may see. Open points are worded by
+code and added by the service, so a disputed, pending or practice item can never be stated as the rule.
+
+A check in code keeps the answer honest: every marker points to a given fact, at least one fact is cited, and no
+time of day appears that no fact contains. One retry, then a plain list of the facts."""
 
 import datetime as dt
 import re

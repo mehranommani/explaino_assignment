@@ -1,5 +1,5 @@
-"""The ingest report: what one source did to the graph, in the seven outcomes the assignment
-names, plus what was dropped and any warnings."""
+"""The ingest report: what one source did to the graph, in the seven outcomes, plus what was dropped
+and any warnings."""
 
 from pydantic import BaseModel, Field
 

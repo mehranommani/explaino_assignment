@@ -1,7 +1,7 @@
-"""The authority policy as data. Governance claims become facts on
-`rule_class` entities; `Policy.check` answers "may this role do this to this kind of rule on
-this date?" from the facts that held on that date. No role, person or principle name is in the
-code: only the vocabulary of attributes, ways of changing and change types is fixed."""
+"""The authority rules, stored as data. Governance claims become facts about a kind of rule.
+`Policy.check` answers "may this role do this to this kind of rule on this date?" from the facts that held on that
+date. The code names no role, person or principle. Only the words for attributes, ways of changing and types of
+change are fixed."""
 
 import re
 from dataclasses import dataclass
@@ -112,9 +112,9 @@ def policy_fact(rc: ResolvedClaim, source: Source, today: date, value: str | Non
 
 
 def least_privilege(items: list[tuple[str, str, str]]) -> set[tuple[str, str, str]]:
-    """(subject id, attribute, value) triples to drop. A role that one source lists both as
-    allowed to propose and as allowed to change the same kind of rule gets the weaker right:
-    a wrong grant of authority costs more than a missed one."""
+    """The (subject id, attribute, value) triples to drop. If one source lists a role both as allowed to propose and
+    as allowed to change the same kind of rule, the role keeps only the weaker right: a wrong grant costs more than a
+    missed one."""
     proposing = {(s, normalise_attribute(v)) for s, a, v in items if a == PROPOSED_BY}
     return {(s, a, v) for s, a, v in items if a == CHANGED_BY and (s, normalise_attribute(v)) in proposing}
 
@@ -123,9 +123,8 @@ GOVERNANCE_VIA = ("approved document version", "decision note")
 
 
 def states_governance(source: Source, rc: ResolvedClaim) -> bool:
-    """Governance is written down in approved documents and decision notes. A remark in an interview about
-    what does not change a rule ("a local habit, a meeting or an e-mail changes nothing") is too easily read as
-    a grant, so it is never taken as policy."""
+    """Governance is written in approved documents and decision notes. A remark in an interview ("a local habit, a
+    meeting or an e-mail changes nothing") is too easily read as a grant, so it is never taken as policy."""
     return via_of(source, rc.claim.decision_refs) in GOVERNANCE_VIA
 
 

@@ -1,7 +1,7 @@
-"""Real LLM for both query steps (understand, answer) over the made-up company of query_world.py:
-natural questions, a few cents. The graph is written by scripted extraction, so only the query side is
-tested. Names in the question differ from the stored ones ("tour plan" for "ZZ Test Tour freeze"), so the
-real name lookup and judge run too."""
+"""Real model for both query steps (understand, answer) over the made-up company of query_world.py,
+with natural questions; a few cents. The graph is written by scripted extraction, so only the query side is tested.
+Names in the question differ from the stored ones ("tour plan" for "ZZ Test Tour freeze"), so the real name lookup
+and judge run too."""
 
 import re
 
