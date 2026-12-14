@@ -36,9 +36,8 @@ def _governance_decision(rc: ResolvedClaim, fact: Fact, known: Fact | None) -> D
 class Ingestor:
     def __init__(self, repo: GraphRepository, llm: LLMProvider, today: Callable[[], date] = date.today,
                  extract: Extractor | None = None, embed_fn=None):
-        self.repo, self.llm, self.today = repo, llm, today
+        self.repo, self.llm, self.today, self.embed_fn = repo, llm, today, embed_fn
         self._extract = extract or self._extract_with_llm
-        self._embed = embed_fn
         self._lock = threading.Lock()  # one source at a time: each decision reads what the last one wrote
 
     def _extract_with_llm(self, parsed: ParsedSource) -> ExtractionResult:
@@ -58,7 +57,7 @@ class Ingestor:
         warnings = self._warnings(source, earlier)
 
         extraction = self._extract(parsed)
-        resolver = Resolver(self.repo, self.llm, today=self.today, **({"embed_fn": self._embed} if self._embed else {}))
+        resolver = Resolver(self.repo, self.llm, today=self.today, **({"embed_fn": self.embed_fn} if self.embed_fn else {}))
         resolved = resolve_extraction(resolver, source, extraction)
         audience = [resolver.audience(name, source) for name in source.visible_to]
         governance = policy_facts(resolver, resolved.claims, source, today)

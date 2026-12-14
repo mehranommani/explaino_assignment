@@ -143,6 +143,17 @@ class GraphRepository:
         rows = self._run(f"MATCH (f:{Node.FACT} {{subject_id: $id}}) RETURN f AS n ORDER BY f.id", id=subject_id)
         return [Fact(**_props(r["n"])) for r in rows]
 
+    def facts_by_subjects(self, subject_ids: list[str]) -> list[Fact]:
+        """Every fact about any of these entities, whatever its status or dates."""
+        rows = self._run(f"MATCH (f:{Node.FACT}) WHERE f.subject_id IN $ids RETURN f AS n ORDER BY f.id", ids=subject_ids)
+        return [Fact(**_props(r["n"])) for r in rows]
+
+    def facts_scoped_to(self, entity_ids: list[str]) -> list[Fact]:
+        """Facts whose scope names one of these entities: a location (where) or a condition (for what)."""
+        rows = self._run(f"MATCH (f:{Node.FACT})-[:{Rel.APPLIES_AT}|{Rel.APPLIES_TO}]->(e:{Node.ENTITY}) "
+                         "WHERE e.id IN $ids RETURN DISTINCT f AS n ORDER BY f.id", ids=entity_ids)
+        return [Fact(**_props(r["n"])) for r in rows]
+
     def proposed_by_ref(self, refs: list[str]) -> list[Fact]:
         rows = self._run(f"MATCH (f:{Node.FACT}) WHERE f.status = $s AND f.approval_ref IN $refs "
                          "RETURN f AS n ORDER BY f.id", s=str(FactStatus.PROPOSED), refs=refs)

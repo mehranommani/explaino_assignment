@@ -4,6 +4,7 @@ from neo4j import GraphDatabase
 from kg.config import get_settings
 from kg.graph.repository import GraphRepository
 from kg.graph.schema import ensure_schema
+from tests.integration.query_world import world  # noqa: F401
 from tests.integration.scripted import run  # noqa: F401
 
 

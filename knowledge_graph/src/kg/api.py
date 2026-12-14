@@ -20,11 +20,19 @@ from kg.ingest.parse import (
 )
 from kg.ingest.pipeline import Ingestor
 from kg.ingest.report import IngestReport
+from kg.llm.base import LLMError
 from kg.llm.factory import build_provider
+from kg.query.schemas import QueryRequest, QueryResponse
+from kg.query.service import Querier
 
 
 def default_ingestor(driver: Driver) -> Ingestor:
     return Ingestor(GraphRepository(driver), build_provider(get_settings()))
+
+
+def querier_of(ingestor: Ingestor) -> Querier:
+    """Questions and sources share one graph, one model and one clock."""
+    return Querier(ingestor.repo, ingestor.llm, ingestor.today, ingestor.embed_fn)
 
 
 async def read_source(request: Request) -> ParsedSource:
@@ -61,6 +69,7 @@ def create_app(make_ingestor: Callable[[Driver], Ingestor] = default_ingestor) -
         app.state.driver = GraphDatabase.driver(s.neo4j_uri, auth=(s.neo4j_user, s.neo4j_password))
         ensure_schema(app.state.driver)
         app.state.ingestor = make_ingestor(app.state.driver)
+        app.state.querier = querier_of(app.state.ingestor)
         yield
         app.state.driver.close()
 
@@ -78,6 +87,13 @@ def create_app(make_ingestor: Callable[[Driver], Ingestor] = default_ingestor) -
     async def ingest(request: Request) -> IngestReport:
         parsed = await read_source(request)
         return await run_in_threadpool(app.state.ingestor.ingest, parsed)
+
+    @app.post("/query", response_model=QueryResponse)
+    async def query(body: QueryRequest) -> QueryResponse:
+        try:
+            return await run_in_threadpool(app.state.querier.ask, body)
+        except LLMError as err:
+            raise HTTPException(502, f"the language model could not process the question: {err}") from None
 
     return app
 

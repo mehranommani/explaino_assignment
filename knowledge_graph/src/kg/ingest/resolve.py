@@ -16,6 +16,7 @@ from kg.ingest.judge import (
     MentionCase,
     judge_attributes,
     judge_entities,
+    judge_question_phrase,
     source_context,
 )
 from kg.ingest.kinds import Kinds
@@ -123,6 +124,22 @@ class Resolver:
         """Existing entity by exact key among the given kinds; never creates."""
         return next((e for e in self.repo.find_entities_by_key(name_key(name)) if kind_slug(e.kind) in kinds), None)
 
+    def lookup(self, name: str, question: str) -> list[Entity]:
+        """For questions: the existing entities a phrase points at, by exact key, else the pick of a judge
+        that reads the phrase in its question. Any kind. Never creates or changes anything. A question may
+        use everyday words, so this judge is more generous than the one that merges entities."""
+        key = name_key(name)
+        if not key:
+            return []
+        if exact := self.repo.find_entities_by_key(key):
+            return exact
+        mention = Mention(name, Kind.THING)
+        candidates = self._candidates(mention, self.embed_fn([mention.text])[0], any_kind=True)
+        if not candidates:
+            return []
+        picked = set(judge_question_phrase(self.llm, question, name, candidates))
+        return [c for c in candidates if c.id in picked]
+
     def _exact(self, m: Mention) -> Entity | None:
         for key in dict.fromkeys([m.key, *(name_key(a) for a in m.aliases)]):
             found = [e for e in self.repo.find_entities_by_key(key) if compatible(e.kind, m.kind)]
@@ -138,13 +155,13 @@ class Resolver:
         people = self.repo.entities_at(Kind.PERSON, site.id, m.key) if site else []
         return people[0] if len(people) == 1 else None
 
-    def _candidates(self, m: Mention, vector: list[float]) -> list[Entity]:
+    def _candidates(self, m: Mention, vector: list[float], any_kind: bool = False) -> list[Entity]:
         scored: dict[str, tuple[float, Entity]] = {}
         for e, score in self.repo.similar_entities(vector, CANDIDATES):
-            if score >= VECTOR_MIN and compatible(e.kind, m.kind):
+            if score >= VECTOR_MIN and (any_kind or compatible(e.kind, m.kind)):
                 scored[e.id] = (score, e)
         for e, _ in self.repo.fulltext_entities(re.findall(r"\w+", m.name), CANDIDATES):
-            if compatible(e.kind, m.kind):
+            if any_kind or compatible(e.kind, m.kind):
                 scored.setdefault(e.id, (VECTOR_MIN, e))
         ranked = sorted(scored.values(), key=lambda p: -p[0])
         return [e for _, e in ranked[:CANDIDATES]]

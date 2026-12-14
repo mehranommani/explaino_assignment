@@ -18,6 +18,8 @@ CLASS_ID = "ent:rule_class:company-wide-rule"
 ALL = "ent:group:all-employees"
 REF = "LOG-9999-901"
 REF_ID = "ent:decision_note:log-9999-901"
+CR_REF = "CR-9999-902"
+CR_REF_ID = "ent:change_request:cr-9999-902"
 P = "ZZ Test "
 CHIEF = P + "Chief"
 
@@ -40,7 +42,8 @@ def run(repo, driver, monkeypatch):
     yield ingest
     with driver.session() as s:
         s.run("MATCH (f:Fact)-[:STATED_IN]->(x:Source) WHERE x.id STARTS WITH 'ZZ-TEST' DETACH DELETE f").consume()
-        s.run("MATCH (n) WHERE toLower(n.id) CONTAINS 'zz-test' OR n.id = $ref DETACH DELETE n", ref=REF_ID).consume()
+        s.run("MATCH (n) WHERE toLower(n.id) CONTAINS 'zz-test' OR n.id IN $refs DETACH DELETE n",
+              refs=[REF_ID, CR_REF_ID]).consume()
         for entity_id, was_there in existed.items():
             if not was_there:
                 s.run("MATCH (n {id: $id}) DETACH DELETE n", id=entity_id).consume()

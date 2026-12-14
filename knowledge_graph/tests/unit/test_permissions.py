@@ -136,7 +136,8 @@ def test_no_read_path_reads_facts_without_the_filter():  # T-PERM-15
     import re
     from pathlib import Path
 
-    reads = re.compile(r"\b(?:repo|graph|tx|repository)\.(facts_about|facts_about_subject|get_fact|read|traverse|fact_sources|proposed_by_ref)\(")
+    reads = re.compile(r"\b(?:repo|graph|tx|repository)\.(facts_about|facts_about_subject|facts_by_subjects|facts_scoped_to"
+                       r"|get_fact|read|traverse|fact_sources|proposed_by_ref)\(")
     root = Path(__file__).parents[2] / "src" / "kg"
     offenders = [str(p.relative_to(root)) for p in root.rglob("*.py")
                  if p.parent.name not in ("graph", "ingest") and p.name != "permissions.py"

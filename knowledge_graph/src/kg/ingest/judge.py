@@ -24,6 +24,19 @@ Return one decision per mention: its number, the candidate id or null, and a sho
 ATTRIBUTE_SYSTEM = """You help maintain a knowledge base about how a company works. Each numbered item is a NEW attribute name about a subject, followed by EXISTING attribute names already stored for that subject. Decide whether the new name means the same as one existing name: same property, only worded differently ("time of freeze" and "freeze time"; "cut-off" and "cut-off time"). A different property is not the same even if related ("freeze time" and "freeze duration"; "who decides" and "who approves"). Answer with the existing name exactly as written, or null if none is the same. When unsure answer null. Return one decision per item: its number, the existing name or null."""
 
 
+QUESTION_PROMPT_VERSION = "question-v1"
+QUESTION_SYSTEM = """You help find what an employee's question is about in a knowledge base about how a company works. You get the QUESTION, one PHRASE taken from it, and CANDIDATES: things in the knowledge base. Say which candidates the phrase points at, in the sense the question uses it.
+
+A candidate counts when it is the thing itself under another name (a shorter, longer or paraphrased form, an abbreviation, singular or plural, another language), or the step, rule, role or place the question is really about: "tour plan" in "When is the tour plan frozen?" points at the candidate about freezing the tour plan. Pick at most two candidates. Pick none when no candidate fits. A candidate that is only related does not count: another step of the same process, another place, another role, an unrelated rule. Names may carry a prefix or suffix that is not part of the meaning (for example a test marker); ignore it.
+
+Return the ids of the chosen candidates (an empty list for none) and a short reason."""
+
+
+class QuestionDecision(BaseModel):
+    matches: list[str]
+    reason: str
+
+
 class EntityDecision(BaseModel):
     mention: int
     match: str | None
@@ -84,6 +97,17 @@ def judge_entities(llm: LLMProvider, cases: list[MentionCase]) -> list[str | Non
             match = by_mention.get(i)
             answers.append(match if match in {c.id for c in case.candidates} else None)
     return answers
+
+
+def judge_question_phrase(llm: LLMProvider, question: str, phrase: str, candidates: list[Entity]) -> list[str]:
+    """Ids of the candidates a phrase of a question points at. Only offered ids can come back."""
+    lines = [f"  - id: {c.id} | {c.name} (kind: {c.kind})" + (f"; also called: {', '.join(c.aliases)}" if c.aliases else "")
+             + (f"; {c.description}" if c.description else "") for c in candidates]
+    user = f"QUESTION: {question}\nPHRASE: {phrase}\nCANDIDATES:\n" + "\n".join(lines)
+    out = complete_model(llm, "resolve", [{"role": "system", "content": QUESTION_SYSTEM},
+                                          {"role": "user", "content": user}], QuestionDecision)
+    offered = {c.id for c in candidates}
+    return [m for m in dict.fromkeys(out.matches) if m in offered][:2]
 
 
 def judge_attributes(llm: LLMProvider, items: list[tuple[str, str, list[str]]]) -> list[str | None]:
