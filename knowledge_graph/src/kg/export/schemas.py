@@ -96,3 +96,34 @@ class FactListing(BaseModel):
 class DroppedList(BaseModel):
     source_id: str
     dropped: list[dict]
+
+
+class EntityListing(BaseModel):
+    reader: ReaderOut
+    count: int
+    entities: list[EntityItem]
+
+
+class Neighbour(BaseModel):
+    relationship: Relationship
+    id: str  # the node at the other end
+    label: str
+    entity: EntityItem | None = None
+    fact: FactItem | None = None
+
+
+class Walk(BaseModel):
+    reader: ReaderOut
+    from_id: str
+    relationship: str
+    direction: str
+    count: int
+    neighbours: list[Neighbour]
+
+
+class History(BaseModel):
+    reader: ReaderOut
+    fact_id: str
+    facts: list[FactItem]  # the line of values this fact belongs to, oldest first
+    relationships: list[Relationship]
+    related: list[Neighbour]  # facts it conflicts with, is an exception to or deviates from

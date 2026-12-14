@@ -8,16 +8,20 @@ import datetime as dt
 from kg.export.schemas import (
     DroppedList,
     EntityItem,
+    EntityListing,
     FactItem,
     FactListing,
     GraphExport,
+    History,
+    Neighbour,
     ReaderOut,
     Relationship,
     SourceItem,
+    Walk,
 )
 from kg.graph.models import Entity, Source
 from kg.graph.repository import GraphRepository
-from kg.graph.vocabulary import FactStatus, Node
+from kg.graph.vocabulary import FactStatus, Node, Rel
 from kg.ingest.names import name_key
 from kg.permissions import (
     Reader,
@@ -140,3 +144,93 @@ class Exporter:
         if source_id not in visible_source_ids(self.repo, reader):
             raise NotFound(f"no source {source_id!r}")
         return DroppedList(source_id=source_id, dropped=self.repo.sources_by_id([source_id])[0].dropped)
+
+    def _visible(self, reader: Reader):
+        """Entities, the facts the reader may see, their sources and the node ids an edge may join."""
+        entities = self.repo.all_entities()
+        visible = filter_facts(self.repo, self.repo.all_facts(), reader)
+        seen = visible_source_ids(self.repo, reader)
+        nodes = {Node.ENTITY: {e.id for e in entities}, Node.FACT: {v.fact.id for v in visible}, Node.SOURCE: seen}
+        return entities, visible, seen, nodes
+
+    def entities(self, role: str, location: str | None = None, name: str | None = None,
+                 entity_id: str | None = None) -> EntityListing:
+        """Entities by id, or whose name or alias holds `name`. Names are open to every known reader (ADR 0019)."""
+        reader, who = self._reader(role, location)
+        if not reader.known:
+            return EntityListing(reader=who, count=0, entities=[])
+        seen = visible_source_ids(self.repo, reader)
+        if entity_id:
+            found = self.repo.get_entity(entity_id)
+            if not found:
+                raise NotFound(f"no entity {entity_id!r}")
+            return EntityListing(reader=who, count=1, entities=[_entity_item(found, seen)])
+        key = name_key(name or "")
+        if not key:
+            raise NotFound("give a name or an id")
+        hits = [e for e in self.repo.all_entities() if any(key in name_key(n) for n in (e.name, *e.aliases))]
+        hits.sort(key=lambda e: (name_key(e.name) != key, e.name, e.id))
+        return EntityListing(reader=who, count=len(hits), entities=[_entity_item(e, seen) for e in hits])
+
+    def traverse(self, role: str, location: str | None, from_id: str, relationship: str,
+                 direction: str = "out") -> Walk:
+        """The neighbours of an entity or fact over one relationship type, among what the reader may see.
+        "in" reads the edge backwards: DEPENDS_ON in = what depends on this."""
+        try:
+            rel = Rel(relationship.upper())
+        except ValueError:
+            raise NotFound(f"unknown relationship {relationship!r}; one of {', '.join(r.value for r in Rel)}") from None
+        if direction not in ("out", "in", "both"):
+            raise NotFound("direction is out, in or both")
+        reader, who = self._reader(role, location)
+        empty = Walk(reader=who, from_id=from_id, relationship=rel.value, direction=direction, count=0, neighbours=[])
+        if not reader.known:
+            return empty
+        entities, visible, seen, nodes = self._visible(reader)
+        if from_id not in nodes[Node.ENTITY] | nodes[Node.FACT]:
+            raise NotFound(f"nothing visible with id {from_id!r}")
+        edges = [r for r in self._relationships(nodes, seen) if r.type == rel.value and (
+            (direction != "in" and r.from_id == from_id) or (direction != "out" and r.to_id == from_id))]
+        return empty.model_copy(update=dict(count=len(edges), neighbours=self._neighbours(edges, from_id, entities, visible, seen)))
+
+    def _neighbours(self, edges: list[Relationship], origin: str, entities, visible, seen) -> list[Neighbour]:
+        names = {e.id: e.name for e in entities}
+        by_entity = {e.id: e for e in entities}
+        by_fact = {v.fact.id: v for v in visible}
+        out = []
+        for r in edges:
+            other, label = (r.to_id, r.to_label) if r.from_id == origin else (r.from_id, r.from_label)
+            out.append(Neighbour(
+                relationship=r, id=other, label=label,
+                entity=_entity_item(by_entity[other], seen) if other in by_entity else None,
+                fact=_fact_item(by_fact[other], names) if other in by_fact else None))
+        return out
+
+    def history(self, role: str, location: str | None, fact_id: str) -> History:
+        """The line of values a fact belongs to (what it replaced, what replaced it), and what it conflicts with.
+        Only facts the reader may see; a chain cut by a hidden fact stops there."""
+        reader, who = self._reader(role, location)
+        if not reader.known:
+            return History(reader=who, fact_id=fact_id, facts=[], relationships=[], related=[])
+        entities, visible, seen, nodes = self._visible(reader)
+        if fact_id not in nodes[Node.FACT]:
+            raise NotFound(f"no fact {fact_id!r}")
+        edges = self._relationships(nodes, seen)
+        replaces = [r for r in edges if r.type == Rel.REPLACES]
+        chain, todo = {fact_id}, [fact_id]
+        while todo:
+            at = todo.pop()
+            for r in replaces:
+                for a, b in ((r.from_id, r.to_id), (r.to_id, r.from_id)):
+                    if a == at and b not in chain:
+                        chain.add(b)
+                        todo.append(b)
+        names = {e.id: e.name for e in entities}
+        by_fact = {v.fact.id: v for v in visible}
+        facts = sorted((_fact_item(by_fact[i], names) for i in chain), key=lambda f: (f.valid_from or dt.date.min, f.id))
+        around = {Rel.CONFLICTS_WITH, Rel.EXCEPTION_TO, Rel.DEVIATES_FROM}
+        related = [r for r in edges if r.type in around and (r.from_id in chain or r.to_id in chain)]
+        return History(reader=who, fact_id=fact_id, facts=facts,
+                       relationships=[r for r in replaces if r.from_id in chain and r.to_id in chain],
+                       related=[n for r in related for n in self._neighbours([r], r.from_id if r.from_id in chain else r.to_id,
+                                                                            entities, visible, seen)])
