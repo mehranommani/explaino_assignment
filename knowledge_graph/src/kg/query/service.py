@@ -6,11 +6,12 @@ touches the question. Nothing the reader may not see reaches the LLM or the resp
 import datetime as dt
 from collections.abc import Callable
 
+from kg.graph.fact_index import embed_missing_facts
 from kg.graph.repository import GraphRepository
 from kg.ingest.resolve import Resolver
 from kg.llm.base import LLMProvider
 from kg.permissions import Reader, VisibleFact, resolve_reader
-from kg.query.answer import Shown, listing, write_answer
+from kg.query.answer import Shown, listing, pick_relevant, write_answer
 from kg.query.notes import open_point_note
 from kg.query.retrieve import Retrieved, retrieve
 from kg.query.schemas import (
@@ -68,6 +69,7 @@ class Querier:
         u = understand(self.llm, req.question)
         day = req.as_of or u.named_date() or self.today()
         resolver = Resolver(self.repo, self.llm, **({"embed_fn": self._embed} if self._embed else {}))
+        embed_missing_facts(self.repo, resolver.embed_fn)
         found = retrieve(self.repo, resolver, u, reader, req.question)
         chosen = select(found.facts, day, found.scope, u.question_type in HISTORY_TYPES, found.order)
 
@@ -76,6 +78,8 @@ class Querier:
                   for i, v in enumerate(chosen.later, 1)]
         points = [OpenPoint(**_fact_out(f"F{len(shown) + i}", v), note=open_point_note(v.fact))
                   for i, v in enumerate(chosen.open_points, 1)]
+        keep = pick_relevant(self.llm, req.question, [(p.ref, p.statement) for p in points])
+        points = [p for p in points if p.ref in keep]  # facts near the topic are not open points of this question
 
         if not shown:  # no rule on this: open points, if any, are all there is
             text, cited = "", []
@@ -83,10 +87,12 @@ class Querier:
             text, cited = listing(shown, day), [s.ref for s in shown]
         else:
             text, cited = write_answer(self.llm, req.question, _context(u, reader, day, found), shown, day)
-            if text is None:  # the facts found do not answer it, so what touches it is not shown either
-                return QueryResponse(answer=NOT_KNOWN, as_of=day, facts=[], open_points=[])
+            if text is None:  # no rule answers it: what concerns the question and is open is all there is
+                if not points:
+                    return QueryResponse(answer=NOT_KNOWN, as_of=day, facts=[], open_points=[])
+                text, cited = "", []
         if points:
-            text += ("\n\n" if text else "") + _points_text(points, bool(chosen.answer))
+            text += ("\n\n" if text else "") + _points_text(points, bool(text))
         if not text:
             return QueryResponse(answer=NOT_KNOWN, as_of=day, facts=[], open_points=[])
         facts = [FactOut(**_fact_out(s.ref, s.item)) for s in shown if s.ref in cited]

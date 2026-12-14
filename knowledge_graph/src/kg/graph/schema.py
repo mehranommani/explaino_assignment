@@ -21,6 +21,8 @@ STATEMENTS = [
     f"CREATE FULLTEXT INDEX entity_names IF NOT EXISTS FOR (n:{Node.ENTITY}) ON EACH [n.name, n.aliases]",
     f"CREATE VECTOR INDEX entity_embedding IF NOT EXISTS FOR (n:{Node.ENTITY}) ON (n.embedding) "
     f"OPTIONS {{indexConfig: {{`vector.dimensions`: {DIMENSIONS}, `vector.similarity_function`: 'cosine'}}}}",
+    f"CREATE VECTOR INDEX fact_embedding IF NOT EXISTS FOR (n:{Node.FACT}) ON (n.embedding) "
+    f"OPTIONS {{indexConfig: {{`vector.dimensions`: {DIMENSIONS}, `vector.similarity_function`: 'cosine'}}}}",
 ]
 
 

@@ -23,6 +23,9 @@ from kg.ingest.resolve import Resolver
 from kg.ingest.resolve_source import ResolvedClaim
 
 GOVERNANCE = "governance policy"
+# A step or detail of a documented process has no governance of its own: it is a company-wide rule.
+# (Statements the model files under it, such as "nobody may change it", are misplaced and never read.)
+INHERITS = {"process document content": "company-wide rule"}
 CHANGED_BY = "may be changed by"
 PROPOSED_BY = "may be proposed by"
 APPROVED_BY = "approved by"
@@ -116,6 +119,16 @@ def least_privilege(items: list[tuple[str, str, str]]) -> set[tuple[str, str, st
     return {(s, a, v) for s, a, v in items if a == CHANGED_BY and (s, normalise_attribute(v)) in proposing}
 
 
+GOVERNANCE_VIA = ("approved document version", "decision note")
+
+
+def states_governance(source: Source, rc: ResolvedClaim) -> bool:
+    """Governance is written down in approved documents and decision notes. A remark in an interview about
+    what does not change a rule ("a local habit, a meeting or an e-mail changes nothing") is too easily read as
+    a grant, so it is never taken as policy."""
+    return via_of(source, rc.claim.decision_refs) in GOVERNANCE_VIA
+
+
 def policy_facts(resolver: Resolver, claims: list[ResolvedClaim], source: Source,
                  today: date) -> list[tuple[ResolvedClaim, Fact]]:
     """The policy facts of a source's governance claims (written by the writer, not here).
@@ -123,7 +136,7 @@ def policy_facts(resolver: Resolver, claims: list[ResolvedClaim], source: Source
     pending: list[tuple[ResolvedClaim, str, str]] = []
     for rc in claims:
         attribute = is_policy_claim(rc)
-        if attribute is None:
+        if attribute is None or not states_governance(source, rc):
             continue
         value = rc.claim.value
         if attribute in (CHANGED_BY, PROPOSED_BY, APPROVED_BY):
@@ -142,6 +155,14 @@ class Policy:
     def _rule_class(self, name: str) -> Entity | None:
         return next((e for e in self.repo.find_entities_by_key(name_key(name)) if kind_slug(e.kind) == Kind.RULE_CLASS), None)
 
+    def _policy(self, rule_class: str, on_date: date) -> dict[str, list[Fact]]:
+        cls = self._rule_class(rule_class) if rule_class else None
+        by_attr: dict[str, list[Fact]] = {}
+        for f in self.repo.facts_about(cls.id, on_date) if cls else []:
+            if (a := policy_attribute(f.attribute)):
+                by_attr.setdefault(a, []).append(f)
+        return by_attr
+
     def _matches(self, role_id: str, value: str) -> bool:
         """The role is the one named, or belongs to the group named ("all employees")."""
         named = {e.id for e in self.repo.find_entities_by_key(name_key(value)) if kind_slug(e.kind) in (Kind.ROLE, Kind.GROUP)}
@@ -151,12 +172,7 @@ class Policy:
               claim_location_id: str | None = None, speaker_location_id: str | None = None) -> Verdict:
         if change_type == "confirms_unchanged":
             return Verdict("allowed", "a confirmation changes nothing")
-        cls = self._rule_class(rule_class)
-        facts = self.repo.facts_about(cls.id, on_date) if cls else []
-        by_attr: dict[str, list[Fact]] = {}
-        for f in facts:
-            if (a := policy_attribute(f.attribute)):
-                by_attr.setdefault(a, []).append(f)
+        by_attr = self._policy(INHERITS.get(rule_class, rule_class), on_date)
         if not by_attr:
             return Verdict("no_policy", f"no governance known for '{rule_class}' on {on_date}")
         role = self.repo.get_entity(role_id)
@@ -186,13 +202,19 @@ class Policy:
             if f:
                 return Verdict("allowed", f"{who} may propose a change to {rule_class}", f.authority_rule,
                                approver.value if approver else None)
+            if via == "change request" and approver:  # anybody may file one (G5); the approver decides
+                return Verdict("allowed", f"{who} files a change request; {approver.value} decides",
+                               approver.authority_rule, approver.value)
             first = next(iter(by_attr.get(PROPOSED_BY, [])), None)
             return Verdict("not_allowed", f"{who} may not propose a change to {rule_class}; allowed: {names(PROPOSED_BY)}",
                            first.authority_rule if first else None)
         f = holder(CHANGED_BY, True)
-        if f:
+        approves = None if f else holder(APPROVED_BY)  # who approves a kind of rule may also state it
+        if f or approves:
+            f = f or approves
             ways = {normalise_attribute(w.value) for w in by_attr.get(CHANGED_VIA, [])}
-            if via and ways and normalise_attribute(via) not in ways:
+            own_document = bool(approves) and via == "approved document version"
+            if via and ways and normalise_attribute(via) not in ways and not own_document:
                 return Verdict("not_allowed", f"{rule_class} is changed via {names(CHANGED_VIA)}, not via {via}",
                                f.authority_rule)
             return Verdict("allowed", f"{who} may change {rule_class}", f.authority_rule)

@@ -85,3 +85,32 @@ def test_the_understanding_reads_a_named_date_and_ignores_a_bad_one():
     assert Understanding(**base, date="2026-04-25").named_date() == date(2026, 4, 25)
     assert Understanding(**base, date="next week").named_date() is None
     assert Understanding(**base, date=None).named_date() is None
+
+
+def test_only_the_open_points_that_concern_the_question_are_picked():  # T-ANS-07
+    from kg.query.answer import pick_relevant
+    items = [("F1", "The warehouse flags customs-hold orders orange."), ("F2", "Berlin has 27 vehicles.")]
+    llm = FakeProvider(json_reply={"refs": ["[F1]", "F9"]})
+    assert pick_relevant(llm, "How does Hamburg handle a customs hold?", items) == {"F1"}  # F9 was never offered
+    assert pick_relevant(llm, "q", []) == set() and llm.calls == 1
+
+    def boom(task, messages, schema):
+        raise LLMError("down")
+
+    assert pick_relevant(FakeProvider(json_reply=boom), "q", items) == {"F1", "F2"}  # a broken helper hides nothing
+
+
+def test_an_answer_that_names_no_start_day_gets_the_start_days_of_the_cited_rules_added():  # T-ANS-06
+    from kg.query.answer import mentions, start_note
+    dated = Shown("F1", vf("a", "17:00", attribute="freeze time", valid_from=date(2026, 5, 4),
+                           valid_from_precision="day"))
+    older = Shown("F2", vf("b", "17:00", attribute="freeze time", valid_from=date(2026, 2, 9),
+                           valid_from_precision="day"))
+    undated = Shown("F3", vf("c", "17:00", attribute="freeze time"))
+    assert start_note("Frozen at 17:00 [F1].", [dated], ["F1"]) == "Applies since 2026-05-04 [F1]."
+    assert start_note("Frozen at 17:00 [F1][F2][F3].", [dated, older, undated], ["F1", "F2", "F3"]) == (
+        "Applies since 2026-02-09 [F2], since 2026-05-04 [F1].")
+    for said in ("Frozen at 17:00 since 4 May 2026 [F1].", "Seit 04.05.2026 um 17:00 [F1].", "Since 2026-05-04: 17:00 [F1]."):
+        assert start_note(said, [dated], ["F1"]) == ""
+    assert start_note("Frozen [F3].", [undated], ["F3"]) == ""  # no start day known: nothing to add
+    assert mentions("from May 4", date(2026, 5, 4)) and not mentions("from 14 May", date(2026, 5, 4))

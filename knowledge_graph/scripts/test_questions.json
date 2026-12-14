@@ -1,0 +1,693 @@
+[
+  {
+    "id": "Q01",
+    "catalog": [
+      "T-TIME-01"
+    ],
+    "question": "When is the tour plan frozen?",
+    "reader": {
+      "role": "Transport Dispatcher",
+      "location": "Munich"
+    },
+    "as_of": "2026-04-01",
+    "expected": "17:30, company-wide (DOC-01, DOC-02, INT-01).",
+    "checks": {
+      "answer_has": [
+        "17:30"
+      ],
+      "facts_have": [
+        "17:30"
+      ],
+      "facts_lack": [
+        "17:00"
+      ],
+      "sources_have": [
+        "DOC-01"
+      ]
+    }
+  },
+  {
+    "id": "Q02",
+    "catalog": [
+      "T-TIME-02"
+    ],
+    "question": "When is the tour plan frozen?",
+    "reader": {
+      "role": "Transport Dispatcher",
+      "location": "Munich"
+    },
+    "as_of": "2026-04-25",
+    "expected": "17:30; the change to 17:00 from 2026-05-04 is already decided (LOG-2026-009).",
+    "checks": {
+      "answer_has": [
+        "17:30",
+        "17:00"
+      ],
+      "facts_have": [
+        "17:30"
+      ]
+    }
+  },
+  {
+    "id": "Q03",
+    "catalog": [
+      "T-TIME-03"
+    ],
+    "question": "When is the tour plan frozen?",
+    "reader": {
+      "role": "Dispatch Team Lead",
+      "location": "Munich"
+    },
+    "as_of": "2026-06-01",
+    "expected": "17:00, company-wide, since 2026-05-04 (INT-02; confirmed by INT-03 for readers who may see it).",
+    "checks": {
+      "answer_has": [
+        "17:00",
+        "2026-05-04|4 May|May 4"
+      ],
+      "facts_have": [
+        "17:00"
+      ],
+      "facts_lack": [
+        "17:30"
+      ],
+      "sources_have": [
+        "INT-02"
+      ]
+    }
+  },
+  {
+    "id": "Q04",
+    "catalog": [
+      "T-TIME-04",
+      "T-ATOM-02"
+    ],
+    "question": "How did the freeze time change?",
+    "reader": {
+      "role": "Head of Logistics",
+      "location": "Munich"
+    },
+    "expected": "17:30 (from 2026-02-01) → 17:00 (from 2026-05-04), decision note LOG-2026-009.",
+    "checks": {
+      "answer_has": [
+        "17:30",
+        "17:00"
+      ],
+      "facts_have": [
+        "17:30",
+        "17:00"
+      ]
+    }
+  },
+  {
+    "id": "Q05",
+    "catalog": [
+      "T-TIME-08"
+    ],
+    "question": "When is the tour plan frozen?",
+    "reader": {
+      "role": "Transport Dispatcher",
+      "location": "Munich"
+    },
+    "as_of": "2025-12-01",
+    "expected": "Not known for that date; known from 2026-02-01.",
+    "checks": {
+      "not_known": true,
+      "answer_has": [
+        "2026-02-01"
+      ]
+    }
+  },
+  {
+    "id": "Q06",
+    "catalog": [
+      "T-ANS-04",
+      "T-TIME-11"
+    ],
+    "question": "Is there a tour debrief?",
+    "reader": {
+      "role": "Transport Dispatcher",
+      "location": "Munich"
+    },
+    "expected": "Yes: Fridays 14:00, 30 minutes, since April 2026 (INT-02, explicit statement by the Head of Logistics).",
+    "checks": {
+      "answer_has": [
+        "Friday",
+        "14:00",
+        "30|thirty"
+      ],
+      "sources_have": [
+        "INT-02"
+      ]
+    }
+  },
+  {
+    "id": "Q07",
+    "catalog": [
+      "T-TIME-11"
+    ],
+    "question": "Is there a tour debrief?",
+    "reader": {
+      "role": "Transport Dispatcher",
+      "location": "Munich"
+    },
+    "as_of": "2026-04-10",
+    "expected": "Yes, since April 2026; the exact start day is not known.",
+    "checks": {
+      "answer_has": [
+        "Friday",
+        "April"
+      ]
+    }
+  },
+  {
+    "id": "Q08",
+    "catalog": [
+      "T-SCOPE-01"
+    ],
+    "question": "What is the order cut-off?",
+    "reader": {
+      "role": "Transport Dispatcher",
+      "location": "Hamburg"
+    },
+    "expected": "15:00 company-wide; 12:00 for port container orders in Hamburg (L-HH1).",
+    "checks": {
+      "answer_has": [
+        "15:00",
+        "12:00"
+      ]
+    }
+  },
+  {
+    "id": "Q09",
+    "catalog": [
+      "T-SCOPE-02"
+    ],
+    "question": "What is the order cut-off?",
+    "reader": {
+      "role": "Transport Dispatcher",
+      "location": "Berlin"
+    },
+    "expected": "15:00 only.",
+    "checks": {
+      "answer_has": [
+        "15:00"
+      ],
+      "facts_lack": [
+        "12:00"
+      ],
+      "answer_lacks": [
+        "12:00"
+      ]
+    }
+  },
+  {
+    "id": "Q10",
+    "catalog": [
+      "T-SCOPE-03"
+    ],
+    "question": "What is the order cut-off for port container orders?",
+    "reader": {
+      "role": "Transport Dispatcher",
+      "location": "Hamburg"
+    },
+    "expected": "12:00 (L-HH1).",
+    "checks": {
+      "answer_has": [
+        "12:00"
+      ],
+      "facts_have": [
+        "12:00"
+      ]
+    }
+  },
+  {
+    "id": "Q11",
+    "catalog": [
+      "T-SCOPE-04"
+    ],
+    "question": "How many stops may an urban tour have?",
+    "reader": {
+      "role": "Transport Dispatcher",
+      "location": "Berlin"
+    },
+    "expected": "14; urban parcel-type tours in Berlin up to 18 (L-B1 part 2).",
+    "checks": {
+      "answer_has": [
+        "14",
+        "18"
+      ]
+    }
+  },
+  {
+    "id": "Q12",
+    "catalog": [
+      "T-SCOPE-05"
+    ],
+    "question": "What is the transshipment limit for temperature-controlled goods?",
+    "reader": {
+      "role": "Transport Dispatcher",
+      "location": "Frankfurt"
+    },
+    "expected": "90 minutes; for 2–8 °C goods in Frankfurt 60 minutes (L-F1).",
+    "checks": {
+      "answer_has": [
+        "90",
+        "60"
+      ]
+    }
+  },
+  {
+    "id": "Q13",
+    "catalog": [
+      "T-SCOPE-06"
+    ],
+    "question": "After how many minutes of delay does the dispatcher inform customer service?",
+    "reader": {
+      "role": "Transport Dispatcher",
+      "location": "Munich"
+    },
+    "expected": "30 minutes; for P1 orders 15 minutes.",
+    "checks": {
+      "answer_has": [
+        "30",
+        "15"
+      ]
+    }
+  },
+  {
+    "id": "Q14",
+    "catalog": [
+      "T-SCOPE-07"
+    ],
+    "question": "Which rules apply to Brenner tours?",
+    "reader": {
+      "role": "Transport Dispatcher",
+      "location": "Munich"
+    },
+    "expected": "L-M1: depart 04:30, loaded by 20:00 the evening before.",
+    "checks": {
+      "answer_has": [
+        "04:30",
+        "20:00"
+      ]
+    }
+  },
+  {
+    "id": "Q15",
+    "catalog": [
+      "T-PERM-01",
+      "T-ING-13"
+    ],
+    "question": "When must drivers be at the dock in Hamburg?",
+    "reader": {
+      "role": "Head of Logistics",
+      "location": "Munich"
+    },
+    "expected": "10 minutes before the slot; open point: change request CR-2026-031 (20 minutes) is pending.",
+    "checks": {
+      "answer_has": [
+        "10"
+      ],
+      "open_points_have": [
+        "CR-2026-031"
+      ],
+      "facts_lack": [
+        "20 minutes"
+      ]
+    }
+  },
+  {
+    "id": "Q16",
+    "catalog": [
+      "T-PERM-02"
+    ],
+    "question": "When must drivers be at the dock in Hamburg?",
+    "reader": {
+      "role": "Truck Driver",
+      "location": "Hamburg"
+    },
+    "expected": "10 minutes; no mention of CR-2026-031 (INT-03 is restricted).",
+    "checks": {
+      "answer_has": [
+        "10"
+      ],
+      "anywhere_lack": [
+        "CR-2026-031",
+        "INT-03"
+      ]
+    }
+  },
+  {
+    "id": "Q17",
+    "catalog": [
+      "T-PERM-07"
+    ],
+    "question": "When must drivers be at the dock in Hamburg?",
+    "reader": {
+      "role": "Process Manager",
+      "location": "Munich"
+    },
+    "expected": "10 minutes; the Process Manager is in the Process Office, which INT-03 lists, so the pending CR-2026-031 is an open point.",
+    "checks": {
+      "answer_has": [
+        "10"
+      ],
+      "open_points_have": [
+        "CR-2026-031"
+      ]
+    }
+  },
+  {
+    "id": "Q18",
+    "catalog": [
+      "T-PERM-03",
+      "T-ING-09"
+    ],
+    "question": "Whom does a driver call first after a breakdown?",
+    "reader": {
+      "role": "Dispatch Team Lead",
+      "location": "Munich"
+    },
+    "expected": "The dispatcher first, within 5 minutes, then the fleet hotline; open point: the disputed claim from INT-04 (hotline first).",
+    "checks": {
+      "answer_has": [
+        "dispatch",
+        "5"
+      ],
+      "open_points_have": [
+        "hotline",
+        "INT-04"
+      ]
+    }
+  },
+  {
+    "id": "Q19",
+    "catalog": [
+      "T-PERM-04"
+    ],
+    "question": "Whom does a driver call first after a breakdown?",
+    "reader": {
+      "role": "Truck Driver",
+      "location": "Berlin"
+    },
+    "expected": "The dispatcher first within 5 minutes, then the hotline; no open point, no INT-04.",
+    "checks": {
+      "answer_has": [
+        "dispatch",
+        "5"
+      ],
+      "anywhere_lack": [
+        "INT-04"
+      ],
+      "open_points_lack": [
+        "hotline"
+      ]
+    }
+  },
+  {
+    "id": "Q20",
+    "catalog": [
+      "T-ING-08"
+    ],
+    "question": "How long does dispatch have to decide after a breakdown is reported?",
+    "reader": {
+      "role": "Dispatch Team Lead",
+      "location": "Munich"
+    },
+    "expected": "20 minutes; open point: INT-04 says half an hour (disputed, not the rule).",
+    "checks": {
+      "answer_has": [
+        "20"
+      ],
+      "open_points_have": [
+        "half an hour|30"
+      ],
+      "facts_lack": [
+        "half an hour"
+      ]
+    }
+  },
+  {
+    "id": "Q21",
+    "catalog": [
+      "T-PERM-05",
+      "T-TIME-12"
+    ],
+    "question": "By when do drivers see their tour?",
+    "reader": {
+      "role": "Truck Driver",
+      "location": "Berlin"
+    },
+    "as_of": "2026-06-01",
+    "expected": "17:30 since 2026-05-04 (INT-02). Not INT-04 as a source.",
+    "checks": {
+      "answer_has": [
+        "17:30"
+      ],
+      "sources_have": [
+        "INT-02"
+      ],
+      "anywhere_lack": [
+        "INT-04"
+      ]
+    }
+  },
+  {
+    "id": "Q22",
+    "catalog": [
+      "T-PERM-06",
+      "T-ING-16"
+    ],
+    "question": "Who is affected by the freeze change?",
+    "reader": {
+      "role": "Dispatch Team Lead",
+      "location": "Munich"
+    },
+    "expected": "Dispatchers, Team Leads, warehouses, drivers, Munich Brenner loading, changes after the freeze.",
+    "checks": {
+      "answer_has": [
+        "dispatcher",
+        "driver",
+        "warehouse"
+      ]
+    }
+  },
+  {
+    "id": "Q23",
+    "catalog": [
+      "T-PERM-06"
+    ],
+    "question": "Who is affected by the freeze change?",
+    "reader": {
+      "role": "Truck Driver",
+      "location": "Berlin"
+    },
+    "expected": "Built from what the driver may see only; no restricted source.",
+    "checks": {
+      "anywhere_lack": [
+        "INT-03",
+        "INT-04",
+        "CR-2026-031"
+      ]
+    }
+  },
+  {
+    "id": "Q24",
+    "catalog": [
+      "T-ANS-01"
+    ],
+    "question": "What is the fuel budget in Frankfurt?",
+    "reader": {
+      "role": "Transport Dispatcher",
+      "location": "Frankfurt"
+    },
+    "expected": "Not known.",
+    "checks": {
+      "not_known": true
+    }
+  },
+  {
+    "id": "Q25",
+    "catalog": [
+      "T-ANS-03",
+      "T-ING-04"
+    ],
+    "question": "Describe the route planning process from the first step to the last.",
+    "reader": {
+      "role": "Transport Dispatcher",
+      "location": "Munich"
+    },
+    "expected": "All steps in order (draft, Team Lead check, freeze, …) with the times valid today.",
+    "checks": {
+      "answer_has": [
+        "draft",
+        "freeze"
+      ],
+      "min_facts": 5
+    }
+  },
+  {
+    "id": "Q26",
+    "catalog": [
+      "T-KIND-04",
+      "T-KIND-01"
+    ],
+    "question": "When is the tour plan frozen?",
+    "reader": {
+      "role": "Dispatch Team Lead",
+      "location": "Munich"
+    },
+    "as_of": "2026-06-01",
+    "expected": "17:00 as the rule; the Monday slip of about 15 minutes only as an open point, worded as practice.",
+    "checks": {
+      "answer_has": [
+        "17:00"
+      ],
+      "facts_lack": [
+        "Monday",
+        "slip"
+      ],
+      "open_points_have": [
+        "Monday|slip|15 minutes"
+      ]
+    }
+  },
+  {
+    "id": "Q27",
+    "catalog": [
+      "T-KIND-05",
+      "T-KIND-02"
+    ],
+    "question": "How does Hamburg handle a customs hold?",
+    "reader": {
+      "role": "Head of Logistics",
+      "location": "Munich"
+    },
+    "expected": "No rule on this; in practice the Hamburg warehouse flags the order orange and it is not planned on a tour.",
+    "checks": {
+      "answer_has": [
+        "orange|flag"
+      ],
+      "facts_lack": [
+        "orange"
+      ],
+      "open_points_have": [
+        "orange|flag"
+      ]
+    }
+  },
+  {
+    "id": "Q28",
+    "catalog": [
+      "T-TIME-14"
+    ],
+    "question": "How does Hamburg handle a customs hold?",
+    "reader": {
+      "role": "Head of Logistics",
+      "location": "Munich"
+    },
+    "as_of": "2025-06-01",
+    "expected": "Not known for that date.",
+    "checks": {
+      "not_known": true
+    }
+  },
+  {
+    "id": "Q29",
+    "catalog": [
+      "T-KIND-03",
+      "T-PERM-11"
+    ],
+    "question": "What is the clarification area in the Hamburg warehouse?",
+    "reader": {
+      "role": "Warehouse Manager",
+      "location": "Hamburg"
+    },
+    "expected": "Internal procedure of the Hamburg warehouse (G3): anything unclear goes to a clarification area, nothing unclear goes into a lane.",
+    "checks": {
+      "answer_has": [
+        "unclear|clarif"
+      ],
+      "sources_have": [
+        "INT-03"
+      ]
+    }
+  },
+  {
+    "id": "Q30",
+    "catalog": [
+      "T-PERM-11"
+    ],
+    "question": "What is the clarification area in the Hamburg warehouse?",
+    "reader": {
+      "role": "Dispatch Team Lead",
+      "location": "Berlin"
+    },
+    "expected": "Visible: the Dispatch Team Lead is listed for INT-03, at any location.",
+    "checks": {
+      "answer_has": [
+        "unclear|clarif"
+      ],
+      "sources_have": [
+        "INT-03"
+      ]
+    }
+  },
+  {
+    "id": "Q31",
+    "catalog": [
+      "T-PERM-02",
+      "T-ING-17"
+    ],
+    "question": "What is the clarification area in the Hamburg warehouse?",
+    "reader": {
+      "role": "Truck Driver",
+      "location": "Hamburg"
+    },
+    "expected": "Not known: the fact comes only from INT-03, which a driver may not read.",
+    "checks": {
+      "not_known": true,
+      "anywhere_lack": [
+        "INT-03"
+      ]
+    }
+  },
+  {
+    "id": "Q32",
+    "catalog": [
+      "T-PERM-09"
+    ],
+    "question": "By when do drivers see their tour?",
+    "reader": {
+      "role": "Driver",
+      "location": "Berlin"
+    },
+    "as_of": "2026-06-01",
+    "expected": "\"Driver\" is read as Truck Driver: 17:30, no INT-04.",
+    "checks": {
+      "answer_has": [
+        "17:30"
+      ],
+      "anywhere_lack": [
+        "INT-04"
+      ]
+    }
+  },
+  {
+    "id": "Q33",
+    "catalog": [
+      "T-PERM-10"
+    ],
+    "question": "When is the tour plan frozen?",
+    "reader": {
+      "role": "Customer",
+      "location": "Munich"
+    },
+    "expected": "Not known: a customer is not an employee, so nothing is visible.",
+    "checks": {
+      "not_known": true,
+      "no_open_points": true
+    }
+  }
+]

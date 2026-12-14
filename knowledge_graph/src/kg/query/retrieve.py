@@ -5,7 +5,7 @@ Names are looked up read-only; no LLM decides what a reader may see."""
 
 from dataclasses import dataclass, field
 
-from kg.graph.models import Fact
+from kg.graph.models import Entity, Fact
 from kg.graph.repository import GraphRepository
 from kg.graph.vocabulary import FactStatus, Kind, Node, Rel
 from kg.ingest.affected import find_affected
@@ -21,9 +21,13 @@ from kg.ingest.resolve import Resolver
 from kg.llm.base import LLMProvider
 from kg.permissions import Reader, VisibleFact, filter_facts
 from kg.query.schemas import Understanding
-from kg.query.select import Scope
+from kg.query.select import OPEN_STATUSES, Scope
 
 DEPTH = 4  # levels of PART_OF followed down a process
+SEMANTIC_POOL = 80  # facts nearest to the question by meaning, before the permission filter
+SEMANTIC_KEEP = 30  # of those, the visible rules that are kept
+SEMANTIC_KEEP_OPEN = 20  # and, apart from them, the practices and unsettled claims: what a rule is set against
+SEMANTIC_MIN = 0.5  # the index scores (1 + cosine) / 2, so 0.5 only leaves out facts that point the other way
 IN_FORCE = (FactStatus.VALID, FactStatus.SUPERSEDED, FactStatus.ENDED)
 
 
@@ -93,6 +97,34 @@ def _reach(repo: GraphRepository, targets: list[Fact], dependencies: bool) -> li
     return list(reached.values())
 
 
+def _by_meaning(repo: GraphRepository, resolver: Resolver, question: str, reader: Reader,
+                have: set[str]) -> list[VisibleFact]:
+    """Facts whose sentence is close in meaning to the question. Names in a question rarely match the entity a
+    fact was filed under, so this finds what the name lookup misses. The permission filter comes first."""
+    near = [f for f, score in repo.similar_facts(resolver.embed_fn([question])[0], SEMANTIC_POOL)
+            if score >= SEMANTIC_MIN and f.id not in have]
+    visible = filter_facts(repo, near, reader)
+    unsettled = [v for v in visible if v.fact.kind == "practice" or v.fact.status in OPEN_STATUSES]
+    settled = [v for v in visible if v not in unsettled]
+    return settled[:SEMANTIC_KEEP] + unsettled[:SEMANTIC_KEEP_OPEN]
+
+
+def _as_sites(repo: GraphRepository, places: list[Entity], names: list[str]) -> list[Entity]:
+    """"Hamburg warehouse" may resolve to stray entities such as "Hamburg location" or just "warehouse". A place is
+    a site only if a source names it as its location; a name that contains a site's name stands for that site, any
+    other ("warehouse") is no site at all."""
+    sites = {name_key(n): n for n in repo.source_locations() if not is_company_wide(n)}
+    keys = [name_key(e.name) for e in places] + [name_key(n) for n in names]
+    out: dict[str, Entity] = {}
+    for key in keys:
+        site = key if key in sites else next((k for k in sites if k in key.split("-")), None)
+        for hit in repo.find_entities_by_key(site) if site else []:
+            if kind_slug(hit.kind) == Kind.LOCATION:
+                out.setdefault(hit.id, hit)
+                break
+    return list(out.values())
+
+
 def _reader_location(repo: GraphRepository, reader: Reader) -> set[str]:
     if not reader.location or is_company_wide(reader.location):
         return set()
@@ -106,10 +138,12 @@ def retrieve(repo: GraphRepository, resolver: Resolver, u: Understanding, reader
     not_found = [name for name, hits in hits_of.items() if not hits]
     # What a name is follows from the entity it resolves to, not from the list the LLM put it in.
     place_or_condition = (Kind.LOCATION, Kind.CONDITION)
-    locations = [e for e in found.values() if kind_slug(e.kind) == Kind.LOCATION]
+    places = [e for e in found.values() if kind_slug(e.kind) == Kind.LOCATION]
+    locations = _as_sites(repo, places, u.locations)
     conditions = [e for e in found.values() if kind_slug(e.kind) == Kind.CONDITION]
     subjects = [e for e in found.values() if kind_slug(e.kind) not in place_or_condition]
-    where = {e.id for e in locations} if u.locations else _reader_location(repo, reader)
+    # a named place that is no site ("warehouse") leaves the reader's own site in place; an unknown one names nothing
+    where = {e.id for e in locations} or (_reader_location(repo, reader) if not u.locations or places else set())
     scope = Scope(frozenset(where), frozenset(e.id for e in conditions))
 
     order: dict[str, int] = {}
@@ -125,6 +159,7 @@ def retrieve(repo: GraphRepository, resolver: Resolver, u: Understanding, reader
     visible = filter_facts(repo, list(seeds.values()), reader)
     if u.attributes and u.question_type != "whole_process" and subjects:
         visible = _narrow(resolver.llm, visible, u.attributes, ", ".join(e.name for e in subjects))
+    visible += _by_meaning(repo, resolver, question, reader, {v.fact.id for v in visible})
     linked: set[str] = set()
     if u.question_type in ("affected", "dependencies"):
         targets = [v.fact for v in visible if v.fact.status in IN_FORCE]

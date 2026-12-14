@@ -8,6 +8,10 @@ class LLMError(RuntimeError):
     """Provider failure or output that stays invalid after a retry."""
 
 
+class LLMTruncated(LLMError):
+    """The answer hit the token limit and is cut off, so it cannot be parsed."""
+
+
 @dataclass(frozen=True)
 class ImageInput:
     data: bytes
@@ -23,7 +27,7 @@ class TaskSettings:
 # Extraction and classification must be repeatable; answers may read more naturally.
 DEFAULT_TASKS: dict[str, TaskSettings] = {
     "extract": TaskSettings(0.0, 8192),
-    "resolve": TaskSettings(0.0, 1024),
+    "resolve": TaskSettings(0.0, 2048),
     "understand": TaskSettings(0.0, 1024),
     "answer": TaskSettings(0.2, 2048),
 }

@@ -19,6 +19,7 @@ class Graph(Protocol):
     def find_entities_by_key(self, key: str) -> list[Entity]: ...
     def group_ids_of(self, entity_id: str) -> list[str]: ...
     def fact_sources(self, fact_ids: list[str]) -> list[dict]: ...
+    def source_audiences(self) -> dict[str, list[str]]: ...
 
 
 @dataclass(frozen=True)
@@ -63,8 +64,12 @@ def allowed_groups(graph: Graph, role_id: str) -> frozenset[str]:
 
 
 def resolve_reader(graph: Graph, role: str, location: str | None = None) -> Reader:
-    """The role by name or alias. Unknown or ambiguous names get no access."""
-    roles = {e.id for e in graph.find_entities_by_key(name_key(role)) if kind_slug(e.kind) == Kind.ROLE}
+    """The role by name or alias. Unknown or ambiguous names get no access; a role's own name beats an alias."""
+    key = name_key(role)
+    found = [e for e in graph.find_entities_by_key(key) if kind_slug(e.kind) == Kind.ROLE]
+    if len(found) > 1:  # one role by its own name beats others that merely list the name as an alias
+        found = [e for e in found if name_key(e.name) == key] or found
+    roles = {e.id for e in found}
     if len(roles) != 1:
         return Reader(role, location)
     (role_id,) = roles
@@ -103,3 +108,18 @@ def filter_facts(graph: Graph, facts: list[Fact], reader: Reader) -> list[Visibl
             blanked |= {"authority": "", "stated_by_person": None, "stated_by_role": None, "origin_source": None}
         out.append(VisibleFact(fact.model_copy(update=blanked), sources))
     return out
+
+
+def visible_source_ids(graph: Graph, reader: Reader) -> set[str]:
+    """Every source the reader may see, whether or not a fact cites it."""
+    if not reader.known:
+        return set()
+    return {sid for sid, audience in graph.source_audiences().items() if reader.allowed & set(audience)}
+
+
+def holds_any(graph: Graph, reader: Reader, names: list[str]) -> bool:
+    """The reader's role is one of these roles, or belongs to one of these groups. Names that match
+    nothing grant nothing."""
+    wanted = {e.id for n in names for e in graph.find_entities_by_key(name_key(n))
+              if kind_slug(e.kind) in (Kind.ROLE, Kind.GROUP)}
+    return reader.known and bool(reader.allowed & wanted)

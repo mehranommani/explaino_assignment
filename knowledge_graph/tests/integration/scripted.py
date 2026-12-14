@@ -6,6 +6,7 @@ from datetime import date
 
 import pytest
 
+from kg.ingest import pipeline as pipeline_module
 from kg.ingest import resolve as resolve_module
 from kg.ingest.parse import from_json
 from kg.ingest.pipeline import Ingestor
@@ -32,11 +33,13 @@ def run(repo, driver, monkeypatch):
         pytest.skip("the graph holds real governance; this test needs a clean one")
     monkeypatch.setattr(resolve_module, "judge_entities", lambda llm, cases: [None] * len(cases))
     monkeypatch.setattr(resolve_module, "judge_attributes", lambda llm, cases: [None] * len(cases))
+    monkeypatch.setattr(pipeline_module, "mark_overlap", lambda llm, claims, facts_about: None)  # every other value conflicts
+    monkeypatch.setattr(pipeline_module, "link_changes", lambda llm, claims, repo, embed_fn, source_id: claims)
     plan: dict[str, ExtractionResult] = {}
     ingestor = Ingestor(repo, FakeProvider(), today=lambda: TODAY, extract=lambda parsed: plan[parsed.source.id])
 
-    def ingest(sid, claims, relations=(), kind="interview_transcript", **meta):
-        plan[sid] = ExtractionResult(claims=list(claims), relations=list(relations))
+    def ingest(sid, claims, relations=(), kind="interview_transcript", dropped=(), **meta):
+        plan[sid] = ExtractionResult(claims=list(claims), relations=list(relations), dropped=list(dropped))
         return ingestor.ingest(from_json({"id": sid, "kind": kind, "content": f"text of {sid}", **meta}))
 
     yield ingest

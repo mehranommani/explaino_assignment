@@ -8,7 +8,7 @@ import jsonschema
 from openai import AzureOpenAI, BadRequestError, OpenAIError
 
 from kg.config import Settings
-from kg.llm.base import ImageInput, LLMError, task_settings
+from kg.llm.base import ImageInput, LLMError, LLMTruncated, task_settings
 
 
 def _with_images(messages: list[dict[str, Any]], images: list[ImageInput] | None):
@@ -54,7 +54,10 @@ class AzureOpenAIProvider:
             raise
         except OpenAIError as err:
             raise LLMError(f"LLM call failed: {type(err).__name__}") from None
-        return resp.choices[0].message.content or ""
+        choice = resp.choices[0]
+        if getattr(choice, "finish_reason", None) == "length":
+            raise LLMTruncated(f"LLM output was cut off at {cfg.max_tokens} tokens")
+        return choice.message.content or ""
 
     def complete_text(self, task: str, messages: list[dict[str, Any]]) -> str:
         try:

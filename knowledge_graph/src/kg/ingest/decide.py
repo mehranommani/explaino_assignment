@@ -67,11 +67,12 @@ def _parts(key: str) -> set[str]:
 
 def _same_value(f: Fact, rc: ResolvedClaim) -> bool:
     c = rc.claim
-    return normalise_value(f.value, f.value_type) == normalise_value(c.value, c.value_type)
+    return f.id in rc.same_as or normalise_value(f.value, f.value_type) == normalise_value(c.value, c.value_type)
 
 
-def _valid_rules(facts: Sequence[Fact]) -> list[Fact]:
-    return [f for f in facts if f.kind == "rule" and f.status == FactStatus.VALID]
+def _valid_rules(facts: Sequence[Fact], beside: frozenset[str] = frozenset()) -> list[Fact]:
+    """`beside`: facts the claim can hold next to, which it neither changes nor contradicts."""
+    return [f for f in facts if f.kind == "rule" and f.status == FactStatus.VALID and f.id not in beside]
 
 
 class _Ctx:
@@ -171,6 +172,14 @@ def _new(x: _Ctx) -> Decision:
     return _practice_fact(x, None)  # presented as the rule but nobody with authority said it
 
 
+def _beside(x: _Ctx, wider: Fact | None) -> Decision:
+    """New knowledge next to an existing fact. A narrower scope than the wider fact is its exception."""
+    d = _new(x)
+    if wider and d.action == Action.ADDED and d.facts and not x.c.list_item:
+        d.links.append(Link(d.facts[0].id, Rel.EXCEPTION_TO, wider.id))
+    return d
+
+
 def _practice_fact(x: _Ctx, rule: Fact | None) -> Decision:
     f = x.fact("practice", FactStatus.VALID,
                x.why(f"practice described by {x.who}; not an approved rule"))
@@ -179,9 +188,10 @@ def _practice_fact(x: _Ctx, rule: Fact | None) -> Decision:
 
 
 def _rule(x: _Ctx, point: list[Fact]) -> Decision:
-    rules = _valid_rules(point)
+    rules = _valid_rules(point, x.rc.compatible_with)
     key = x.rc.scope_key
-    cur = next((f for f in rules if f.scope_key == key), None)
+    here = [f for f in rules if f.scope_key == key]
+    cur = next((f for f in here if _same_value(f, x.rc)), here[0] if here else None)
     wider = sorted((f for f in rules if _parts(f.scope_key) < _parts(key)), key=lambda f: len(_parts(f.scope_key)))
     base = None if cur else (wider[-1] if wider else None)
     if cur and _same_value(cur, x.rc):
@@ -189,11 +199,13 @@ def _rule(x: _Ctx, point: list[Fact]) -> Decision:
     if base and _same_value(base, x.rc) and x.c.rule_class != LOCATION_EXCEPTION:
         return _confirm(x, base, f"restates the rule that applies everywhere ({base.scope}); {x.source.id} added as a source")
     target = cur or base
+    if target and (x.c.list_item or target.origin_source == x.source.id):
+        return _beside(x, base)  # another item of a list, or one source stating both: nothing is changed
     return _change(x, target, exception=cur is None) if target else _new(x)
 
 
 def _practice(x: _Ctx, point: list[Fact]) -> Decision:
-    rules = _valid_rules(point)
+    rules = _valid_rules(point, x.rc.compatible_with)
     key = x.rc.scope_key
     same = [f for f in rules if f.scope_key == key]
     wider = sorted((f for f in rules if _parts(f.scope_key) < _parts(key)), key=lambda f: len(_parts(f.scope_key)))
@@ -204,10 +216,18 @@ def _practice(x: _Ctx, point: list[Fact]) -> Decision:
 
 
 def _end(x: _Ctx, existing: list[Fact]) -> Decision | None:
+    """Ends what the claim names: the fact with its value, else the facts of its attribute, else (a removal
+    that names no attribute of ours) what is valid about the subject, a practice as well as a rule: a decision
+    that a meeting ends ends the meeting people hold. Never what this source itself just stated:
+    "17:30 until 4 May" ends the old time, not the new one."""
     if x.verdict.result != "allowed":
         return None
-    about = [f for f in _valid_rules(existing) if f.subject_id == x.rc.subject_id and f.scope_key == x.rc.scope_key]
-    targets = [f for f in about if f.attribute == x.rc.attribute] or about
+    rc = x.rc
+    about = [f for f in existing if f.status == FactStatus.VALID and f.subject_id == rc.subject_id
+             and f.scope_key == rc.scope_key and f.origin_source != x.source.id]
+    named = [f for f in about if f.attribute == rc.attribute]
+    known = any(f.attribute == rc.attribute and f.scope_key == rc.scope_key for f in existing)
+    targets = [f for f in named if _same_value(f, rc)] or named or ([] if known else about)
     if not targets:
         return None
     valid_to = day_before(x.boundary)
@@ -251,7 +271,7 @@ def decide(rc: ResolvedClaim, existing: list[Fact], authority: Authority, source
     x = _Ctx(rc, source, today, dates, via, verdict, existing)
     out = _approve(x, existing, proposed) if c.change_type == "approves" else None
     if out is None and c.change_type == "ends":
-        out = _end(x, existing)
+        out = _end(x, existing) or (x.decision(Action.ENDED, "nothing valid to end") if x.verdict.result == "allowed" else None)
     if out is None:
         point = [f for f in existing if f.subject_id == rc.subject_id and f.attribute == rc.attribute]
         out = _practice(x, point) if c.kind == "practice" else _rule(x, point)

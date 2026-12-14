@@ -6,7 +6,7 @@ from openai import BadRequestError
 
 from kg.config import Settings
 from kg.llm.azure_openai import AzureOpenAIProvider
-from kg.llm.base import ImageInput, LLMError
+from kg.llm.base import ImageInput, LLMError, LLMTruncated
 
 SCHEMA = {"type": "object", "properties": {"n": {"type": "integer"}},
           "required": ["n"], "additionalProperties": False}
@@ -18,8 +18,8 @@ def _settings():
                     azure_openai_deployment="dep", azure_openai_api_version="v", neo4j_password="p")
 
 
-def _reply(text):
-    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text))])
+def _reply(text, finish="stop"):
+    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text), finish_reason=finish)])
 
 
 def _bad_request():
@@ -41,7 +41,7 @@ class FakeClient:
         item = self.script.pop(0)
         if isinstance(item, Exception):
             raise item
-        return _reply(item)
+        return _reply(*item) if isinstance(item, tuple) else _reply(item)
 
 
 def test_structured_output_path():
@@ -78,3 +78,9 @@ def test_image_is_sent_as_data_url_on_last_user_message():
     content = client.requests[0]["messages"][-1]["content"]
     assert content[0] == {"type": "text", "text": "give n"}
     assert content[1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+
+def test_an_answer_cut_off_at_the_token_limit_is_reported_as_truncated_not_as_bad_json():  # T-GATE-15
+    client = FakeClient([('{"n": ', "length")])
+    with pytest.raises(LLMTruncated):
+        AzureOpenAIProvider(_settings(), client).complete_json("extract", MSG, SCHEMA)

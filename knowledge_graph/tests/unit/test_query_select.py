@@ -103,6 +103,12 @@ def test_disputed_pending_and_practice_are_open_points_and_never_the_answer():  
     assert answers(facts[1:])[0] == []  # nothing else turns into an answer
 
 
+def test_a_practice_that_ends_is_still_held_until_its_last_day():  # T-ING-28
+    ended = vf("debrief", kind="practice", attribute="debrief", status="ended", valid_to=D(2026, 7, 16))
+    assert answers([ended], D(2026, 7, 10)) == ([], [], ["debrief"])
+    assert answers([ended], D(2026, 7, 20)) == ([], [], [])
+
+
 def test_a_practice_that_only_describes_work_is_not_a_rule_even_when_it_is_all_there_is():  # T-KIND-05
     assert answers([vf("prac", kind="practice", attribute="customs hold")]) == ([], [], ["prac"])
 
@@ -125,3 +131,12 @@ def test_open_points_are_worded_by_kind_and_status():
     assert open_point_note(pending) == "Pending (CR-1): not in force until approved by Chief."
     assert open_point_note(practice) == "Practice: how work is done, not the rule."
     assert open_point_note(vf("q", status="disputed").fact).startswith("Disputed claim:")  # speaker hidden or unknown
+
+
+def test_a_change_decided_after_the_day_is_no_upcoming_news_for_that_day():  # T-TIME-17
+    old = vf("old", "17:30", valid_to=D(2026, 5, 3))
+    new = vf("new", "17:00", valid_from=D(2026, 5, 4))
+    new = VisibleFact(new.fact, [SourceRef("INT-02", "t", "k", D(2026, 4, 21), "p", None, None, None)])
+    assert answers([old, new], day=D(2026, 4, 1))[:2] == (["old"], [])  # decided on 21 April: not known on 1 April
+    assert answers([old, new], day=D(2026, 4, 25))[:2] == (["old"], ["new"])  # decided: announced as upcoming
+    assert answers([new], day=D(2026, 4, 1))[:2] == ([], ["new"])  # nothing holds yet: says when knowledge starts

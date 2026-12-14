@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from kg.api import create_app
 from kg.graph.repository import GraphRepository
+from kg.ingest import pipeline as pipeline_module
 from kg.ingest import resolve as resolve_module
 from kg.ingest.pipeline import Ingestor
 from kg.ingest.schemas import ExtractionResult
@@ -23,6 +24,7 @@ NOTE = gated(subject_name="ZZ Test Dock gate", subject_kind="step", attribute="o
 def client(driver, monkeypatch):
     monkeypatch.setattr(resolve_module, "judge_entities", lambda llm, cases: [None] * len(cases))
     monkeypatch.setattr(resolve_module, "judge_attributes", lambda llm, cases: [None] * len(cases))
+    monkeypatch.setattr(pipeline_module, "mark_overlap", lambda llm, claims, facts_about: None)  # every other value conflicts
 
     def make(d):
         return Ingestor(GraphRepository(d), FakeProvider(), today=lambda: date(2026, 12, 14),
@@ -72,3 +74,17 @@ def test_bad_input_gets_a_clear_error(client):
     assert client.post("/ingest", json=[1, 2]).status_code == 422
     assert client.post("/ingest", content="x", headers={"content-type": "application/zip"}).status_code == 415
     assert client.post("/ingest", files={"other": ("a.md", "x")}).status_code == 422
+
+
+def test_a_model_failure_is_a_502_with_a_message_not_a_server_error(driver):  # T-API-05
+    from kg.llm.base import LLMError
+
+    def broken(parsed):
+        raise LLMError("LLM returned invalid JSON")
+
+    def make(d):
+        return Ingestor(GraphRepository(d), FakeProvider(), today=lambda: date(2026, 12, 14), extract=broken)
+
+    with TestClient(create_app(make)) as c:
+        r = c.post("/ingest", json=body("ZZ-TEST-API9"))
+    assert r.status_code == 502 and "language model" in r.json()["detail"] and "invalid JSON" in r.json()["detail"]

@@ -77,6 +77,12 @@ def _next_start(rules: list[VisibleFact], day: dt.date) -> dict[tuple, VisibleFa
     return nearest
 
 
+def known_by(v: VisibleFact, day: dt.date) -> bool:
+    """A change counts as known on a day if one of the sources the reader sees for it is dated by then."""
+    dates = [s.date for s in v.sources if s.date]
+    return not dates or min(dates) <= day
+
+
 def select(facts: list[VisibleFact], day: dt.date, scope: Scope, history: bool = False,
            order: dict[str, int] | None = None) -> Selection:
     """`order` ranks subjects (the steps of a process) for whole-process answers; `history` ignores the day."""
@@ -88,7 +94,8 @@ def select(facts: list[VisibleFact], day: dt.date, scope: Scope, history: bool =
     else:
         current = [v for v in rules if in_force(v.fact, day)]
         answer = [v for v in current if not any(overrides(o.fact, v.fact, scope) for o in current if o is not v)]
-        later = list(_next_start(rules, day).values())
+        # A change decided after the day is no news for that day; where nothing holds yet it still says when it starts.
+        later = [v for v in _next_start(rules, day).values() if known_by(v, day) or not answer]
     open_points = [v for v in fits if v.fact.status in OPEN_STATUSES
-                   or (v.fact.kind == "practice" and v.fact.status == FactStatus.VALID and in_force(v.fact, day))]
+                   or (v.fact.kind == "practice" and v.fact.status in IN_FORCE_STATUSES and in_force(v.fact, day))]
     return Selection(*(sorted(x, key=lambda v: _order(v, order)) for x in (answer, later, open_points)))

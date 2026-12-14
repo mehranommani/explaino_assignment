@@ -37,3 +37,11 @@ def test_loads_when_complete(monkeypatch):
         monkeypatch.setenv(k, v)
     s = Settings()
     assert s.neo4j_user == "neo4j" and s.neo4j_uri == "bolt://localhost:7687"
+
+
+def test_dropped_lists_are_for_the_head_of_logistics_and_the_process_office_unless_set(monkeypatch):  # T-PERM-08
+    for k, v in REQUIRED.items():
+        monkeypatch.setenv(k, v)
+    assert Settings().admin_roles == "Head of Logistics, Process Office"
+    monkeypatch.setenv("ADMIN_ROLES", "Head of Logistics")
+    assert Settings().admin_roles == "Head of Logistics"

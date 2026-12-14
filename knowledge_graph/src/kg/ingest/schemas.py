@@ -37,6 +37,7 @@ class ExtractedClaim(BaseModel):
     change_type: ChangeType
     principle: str
     depends_on: list[str]
+    list_item: bool
     passage: str
     confidence: float
 
