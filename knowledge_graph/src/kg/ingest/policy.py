@@ -100,7 +100,7 @@ def policy_fact(rc: ResolvedClaim, source: Source, today: date, value: str | Non
     start = source.effective_from or source.date
     return Fact(
         id=fact_id(rc.subject_id, attribute, rc.scope_key, value, "rule"), kind="rule", statement=c.statement,
-        attribute=attribute, value=" ".join(value.split()), subject_id=rc.subject_id,
+        attribute=attribute, value=" ".join(value.split()), subject_id=rc.subject_id, origin_source=source.id,
         scope=rc.scope, scope_key=rc.scope_key, status=FactStatus.VALID,
         valid_from=start, valid_from_precision="day" if start else "unknown",
         recorded_on=today, stated_by_person=c.speaker_person, stated_by_role=c.speaker_role,

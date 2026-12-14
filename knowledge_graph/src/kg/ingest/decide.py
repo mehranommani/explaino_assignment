@@ -88,7 +88,7 @@ class _Ctx:
         return Fact(
             id=self.new_id(kind, status), kind=kind,
             statement=c.statement, attribute=rc.attribute, value=" ".join(c.value.split()),
-            value_type=c.value_type, subject_id=rc.subject_id, scope=rc.scope, scope_key=rc.scope_key,
+            value_type=c.value_type, subject_id=rc.subject_id, origin_source=self.source.id, scope=rc.scope, scope_key=rc.scope_key,
             status=status, valid_from=d.valid_from, valid_from_precision=d.precision, valid_from_phrase=d.phrase,
             known_since=d.known_since, recorded_on=self.today, stated_by_person=c.speaker_person,
             stated_by_role=c.speaker_role, authority=authority, authority_rule=self.verdict.principle or None,

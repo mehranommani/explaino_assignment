@@ -100,6 +100,8 @@ class Ingestor:
         if source.date and newest and source.date < newest:
             out.append(f"{source.id} is dated {source.date}, older than the newest source in the graph ({newest}); "
                        "sources should arrive in date order, so later knowledge may already be recorded")
+        if not source.visible_to:
+            out.append(f"{source.id} names nobody in visible_to, so no reader can see what it states (default deny)")
         if earlier:
             out.append(f"{source.id} was ingested before with different content or metadata; it is processed again")
         return out

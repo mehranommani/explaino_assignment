@@ -158,6 +158,15 @@ class GraphRepository:
                          "RETURN max(s.date) AS d", id=excluding)
         return _native(rows[0]["d"]) if rows else None
 
+    def fact_sources(self, fact_ids: list[str]) -> list[dict]:
+        """Every source that states each fact: its passage and who may see the source."""
+        rows = self._run(
+            f"MATCH (f:{Node.FACT})-[r:{Rel.STATED_IN}]->(s:{Node.SOURCE}) WHERE f.id IN $ids "
+            f"OPTIONAL MATCH (s)-[:{Rel.VISIBLE_TO}]->(t:{Node.ENTITY}) "
+            "RETURN f.id AS fact_id, s.id AS source_id, s.title AS title, s.kind AS kind, s.date AS date, "
+            "properties(r) AS rel, collect(t.id) AS audience ORDER BY fact_id, source_id", ids=fact_ids)
+        return [{**r, "rel": _props(r["rel"]), "date": _native(r["date"])} for r in rows]
+
     def group_ids_of(self, entity_id: str) -> list[str]:
         rows = self._run(f"MATCH (:{Node.ENTITY} {{id: $id}})-[:{Rel.MEMBER_OF}]->(g:{Node.ENTITY}) RETURN g.id AS id",
                          id=entity_id)

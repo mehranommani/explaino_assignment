@@ -44,6 +44,7 @@ class Fact(BaseModel):
     value: str
     value_type: str = "text"
     subject_id: str = ""
+    origin_source: str | None = None  # the source whose statement created the fact; authority and stated_by come from it
     scope: str = "company-wide"
     scope_key: str = "company-wide"
     status: FactStatus
