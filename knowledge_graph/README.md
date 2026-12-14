@@ -5,6 +5,50 @@ questions from it, for a given reader and date. `POST /ingest` adds one source, 
 The graph lives in Neo4j; a language model reads text and phrases answers, and plain code decides what is
 valid, what changed, who may decide and who may see what.
 
+## How it works
+
+The model understands text; code decides. The model reads a source, resolves names and phrases an answer. Code
+decides what is valid, what replaced what, who may decide and who may see what, so a decision never depends on
+how the model happens to word something, and a reader never sees more than the permission filter allows.
+
+```mermaid
+flowchart LR
+    S[source] --> P[parse and split]
+    P --> E[extract claims]
+    E --> G[relevance gate]
+    G --> R[resolve entities]
+    R --> L[find the old value a change replaces]
+    L --> D[decide per claim]
+    D --> N[(Neo4j)]
+    D --> O[ingest report]
+```
+
+A claim is one value about one thing, with where it applies, whether it is a rule or a practice, from when, and
+who said it. Each claim ends in one of seven outcomes in the report: `added`, `confirmed`, `superseded`,
+`disputed` (said by someone without the authority), `pending` (a proposal that is not approved yet), `ended`, and
+`affected` (items that depend on something that changed).
+
+```mermaid
+flowchart LR
+    Q[question, reader, date] --> U[understand]
+    U --> F[find entities and facts]
+    F --> V[permission filter]
+    V --> T[pick by date and place]
+    T --> A[phrase the answer]
+    A --> C[check against the facts]
+    C --> X[answer, sources, open points]
+```
+
+What the code enforces, in every read path (`/query`, the export):
+
+- **Status** of a fact: `valid`, `superseded`, `disputed`, `proposed` or `ended`, with a validity window.
+- **Rule or practice.** How things run in practice is never returned as the rule.
+- **Scope.** Company-wide, or one location. An approved exception at one location does not change the rule elsewhere.
+- **Authority.** Who may change which kind of fact is read from the approved governance documents, not hard-coded.
+- **Visibility.** `visible_to` is applied to facts and to each source passage. The model never decides it.
+- **Dates** keep their precision (a month stays a month, a day a day), and a question about a day before a fact
+  existed gets "not known", not the later value.
+
 ## Run it
 
 Prerequisites: Docker, and an Azure OpenAI deployment for the language model.
@@ -94,6 +138,61 @@ that `POST /query` uses. The reader's location is part of who is asking and neve
 An unknown role gets an empty result, not an error. Whatever a hidden source said is left out: its facts, its
 text, its id, free-text reasons that name it, and entity descriptions written from it. Entity names and the
 structure between entities (which step is part of which process) are shown to every known reader.
+
+## Use it from an agent (MCP)
+
+`kg.mcp_server` is an MCP server (stdio) that lets an agent walk the graph as one reader. Raw Cypher would read
+every node, including facts from restricted sources, so there is no such tool: every tool needs the reader's
+`role` (and `location`) and answers through the same permission filter as the API.
+
+| Tool | What it gives |
+|---|---|
+| `find_entities(name, role, location)` | entities whose name or alias contains `name`, exact matches first |
+| `get_entity(entity_id, role, location)` | one entity |
+| `get_facts(entity_id, role, location, as_of, status, kind)` | the facts about an entity this reader may see, with status, validity and sources |
+| `traverse(from_id, relationship, role, location, direction)` | neighbours over one relationship type (`DEPENDS_ON` with `in` = what depends on it) |
+| `get_history(fact_id, role, location)` | what a fact replaced and what replaced it, and the facts it conflicts with |
+| `ask(question, role, location, as_of)` | the worded answer of `POST /query`, with facts, sources and open points |
+
+Client configuration (Claude Desktop, Claude Code or any MCP client); the server reads `.env` in the project folder:
+
+```json
+{
+  "mcpServers": {
+    "kranich-graph": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/knowledge_graph", "python", "-m", "kg.mcp_server"]
+    }
+  }
+}
+```
+
+## Tests
+
+```bash
+uv run pytest                  # 225 unit tests, no services needed
+uv run pytest -m integration   # 100 tests against Neo4j (docker compose up -d neo4j) with a scripted model
+uv run pytest -m e2e           # real model, real sources and the unseen ones
+```
+
+The end-to-end tests load the real sources through the API and check the graph, the answers and the
+permissions against what the sources say. They need the Azure values in `.env` and an **empty** Neo4j, and they
+empty it again when they finish, so point them at a scratch database (`NEO4J_URI`, `NEO4J_USER`,
+`NEO4J_PASSWORD`), not the one you are working in. Model responses are cached in `.cache/llm`, so a second run is
+fast and free.
+
+## Limits and what comes next
+
+- A role named as both proposer and changer in one source keeps only the right to propose (least privilege). A
+  test asserts this, so it is a decision, not an accident.
+- Entity names of restricted sources are visible in the export to every known reader; their statements and
+  passages are not.
+- Loading the same folder into an empty graph twice gives the same statements, but about 7% of facts land on a
+  differently named entity, so ids differ between loads. Loading the same source twice into one graph changes nothing.
+- Tables inside PDFs are only partly extracted.
+- Ingest costs about 1.20 USD per interview; a lighter extraction prompt (see below) is the largest saving left.
+  A question costs about 0.01 USD.
+- The MCP server only reads: an agent cannot ingest through it. Its `ask` tool needs the model, like `POST /query`.
 
 ## Alternatives considered
 
