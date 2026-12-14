@@ -1,5 +1,6 @@
-"""Relevance gate, code part (ADR 0006): drop what is not process knowledge, anchor the subject,
-verify every passage against the source text. Nothing is dropped silently."""
+"""The gate (code part): drops what is not about how work is done, ties each claim to a subject,
+and checks that every quoted passage really occurs in the source. Nothing is dropped silently: every drop gets a
+reason."""
 
 import re
 import unicodedata

@@ -1,4 +1,4 @@
-"""Constraints and indexes (data-model.md). Idempotent: safe to run at every start."""
+"""Constraints and indexes. Idempotent: safe to run at every start."""
 
 from neo4j import Driver
 

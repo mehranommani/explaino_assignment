@@ -18,7 +18,7 @@ def reply(*claims):
     return {"claims": [c.model_dump() for c in claims], "entities": [], "relations": []}
 
 
-def test_one_section_gives_four_atomic_claims():  # T-ATOM-01
+def test_one_section_gives_four_atomic_claims():
     four = [
         claim(subject_name="Plan draft", subject_kind="step", attribute="time window", value="15:00-17:00",
               value_type="time_range", passage="The draft is built between 15:00 and 17:00"),
@@ -105,14 +105,14 @@ def dense_model(limit):
     return model
 
 
-def test_a_chunk_too_dense_for_one_answer_is_extracted_in_halves_and_merged():  # T-GATE-15
+def test_a_chunk_too_dense_for_one_answer_is_extracted_in_halves_and_merged():
     llm = FakeProvider(json_reply=dense_model(limit=7))
     out = extract_source(llm, TABLE, chunk_source(TABLE))
     assert [c.value for c in out.claims] == [f"{h:02d}:00" for h in range(8, 20)] and out.dropped == []
     assert llm.calls == 3  # the whole chunk, then each half
 
 
-def test_halves_that_are_still_too_dense_are_cut_again_and_a_chunk_that_cannot_be_cut_fails():  # T-GATE-15
+def test_halves_that_are_still_too_dense_are_cut_again_and_a_chunk_that_cannot_be_cut_fails():
     import pytest
 
     from kg.llm.base import LLMTruncated

@@ -39,7 +39,7 @@ def seed(r, name, kind, description="", aliases=()):
     return r.one(Mention(name, kind, description, tuple(aliases)), src())
 
 
-def test_descriptive_paraphrase_resolves_to_the_named_thing(world):  # T-GATE-07
+def test_descriptive_paraphrase_resolves_to_the_named_thing(world):
     bridge = seed(world, "Köhlbrand bridge", "location", "The large bridge over the Elbe at the Hamburg port")
     seed(world, "Dock slot", "step", "Time window a truck may use a dock door")
     got = world.one(Mention("that big bridge at the port", "location",
@@ -48,7 +48,7 @@ def test_descriptive_paraphrase_resolves_to_the_named_thing(world):  # T-GATE-07
     assert got.id == bridge.id and "that big bridge at the port" in got.aliases
 
 
-def test_other_words_for_the_same_step(world):  # T-ING-02
+def test_other_words_for_the_same_step(world):
     freeze = seed(world, "Tour plan freeze", "step", "The moment the day's tour plan is closed for changes",
                   ["freeze"])
     got = world.one(Mention("the plan is fixed", "step", context="The plan is fixed at half past five"), src())

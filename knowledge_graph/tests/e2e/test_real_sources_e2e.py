@@ -1,5 +1,5 @@
 """The six real sources through POST /ingest with the real model, then every test question through POST /query
-(T-NEW-01 baseline, T-ING-*, T-TIME-*). Slow (several minutes, a few euros the first time; the language-model
+(the baseline for the later tests). Slow (several minutes, a few euros the first time; the language-model
 answers are cached on disk afterwards). The sources are not published: without data/ the module is skipped."""
 
 import pytest
@@ -20,32 +20,32 @@ def test_every_source_has_a_full_report(company):
         assert REPORT_KEYS <= set(r) and r["warnings"] == []
 
 
-def test_the_baseline_document_is_added_as_it_is_not_disputed(company):  # T-ING-01
+def test_the_baseline_document_is_added_as_it_is_not_disputed(company):
     doc01 = company[1]["DOC-01"]
     assert len(doc01["added"]) > 300
     assert len(doc01["disputed"]) <= len(doc01["added"]) // 20
     assert doc01["superseded"] == [] and doc01["pending"] == []
 
 
-def test_interview_two_changes_the_freeze_and_what_it_affects(company):  # T-ING-04, T-TIME-01
+def test_interview_two_changes_the_freeze_and_what_it_affects(company):
     int02 = company[1]["INT-02"]
     assert any(c["valid_from"] == "2026-05-04" for c in int02["superseded"]), int02["superseded"]
     assert int02["affected"], "a changed freeze time must list what depends on it"
 
 
-def test_a_proposal_without_approval_stays_pending(company):  # T-ING-07
+def test_a_proposal_without_approval_stays_pending(company):
     int03 = company[1]["INT-03"]
     assert any("CR-2026-031" in p["statement"] or "request" in p["statement"].lower() for p in int03["pending"]), int03["pending"]
     assert all(p["needs_approval_from"] for p in int03["pending"])
 
 
-def test_conflicting_statements_by_a_driver_are_disputed_not_applied(company):  # T-ING-06
+def test_conflicting_statements_by_a_driver_are_disputed_not_applied(company):
     int04 = company[1]["INT-04"]
     assert int04["disputed"], "a driver cannot change the call order or the decision time"
     assert int04["superseded"] == []
 
 
-def test_loading_a_source_twice_changes_nothing(company, driver):  # T-ING-03
+def test_loading_a_source_twice_changes_nothing(company, driver):
     client, _ = company
     before = {"nodes": rw.graph_size(driver)}
     path = next(p for sid, p in rw.sources_in(rw.DATA) if sid == "INT-01")
@@ -58,7 +58,7 @@ QUESTIONS = questions.load()
 
 
 @pytest.mark.parametrize("question", QUESTIONS, ids=[q["id"] for q in QUESTIONS])
-def test_test_question(company, question):  # T-NEW-01
+def test_test_question(company, question):
     client, _ = company
     body = {"question": question["question"], "reader": question["reader"]}
     if question.get("as_of"):

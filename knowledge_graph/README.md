@@ -1,13 +1,58 @@
 # Kranich knowledge graph
 
-A small service that turns company documents and interview transcripts into a knowledge graph and answers
-questions from it, for a given reader and date. `POST /ingest` adds one source, `POST /query` answers a question.
-The graph lives in Neo4j; a language model reads text and phrases answers, and plain code decides what is
-valid, what changed, who may decide and who may see what.
+A small service that reads company documents and interview transcripts, builds a knowledge graph from them and
+answers questions from it. You ask as a certain person (a role at a location) on a certain date, and you only get
+what that person is allowed to see.
+
+There are two endpoints. `POST /ingest` adds one source and `POST /query` answers one question. The graph lives in
+Neo4j. GPT-4o on Azure reads the text and writes the answers, but it never decides anything. Plain code does that:
+what is valid, what replaces an older value, who may change a rule and who may see a fact.
+
+## How it works
+
+When you add a source, it is cut into parts and the model pulls out claims, for example "the tour plan is frozen at
+17:00". A claim also says where it applies, whether it is a rule or just how people work, from when, and who said
+it. Small talk is dropped. Names are matched to entities (a process, a step, a role, a place), so "the freeze" and
+"tour plan freeze" become one thing. If a claim changes a value, the service looks for the old value, even when it
+was filed under another name. Then the code decides what happens to each claim and saves the whole source in one
+transaction. You get a report back with seven outcomes:
+
+| outcome | meaning |
+|---|---|
+| `added` | new knowledge |
+| `confirmed` | said again, nothing changes |
+| `superseded` | replaces an older value, which stays as history |
+| `disputed` | said by someone who may not decide this, so it is not the rule |
+| `pending` | a proposal that still needs approval |
+| `ended` | no longer true from a given day, kept as history |
+| `affected` | something depends on what changed, for example a step that used the old time |
+
+The report also lists what was dropped and why.
+
+When you ask a question, the model first reads it and says what it is about. The code then finds the matching facts,
+removes everything this reader may not see, and keeps the facts that are valid on that date and at that place. The
+model writes the answer from those facts only, and the code checks the answer against them. Next to the answer you
+get the facts and passages behind it, and the open points: things that are not the rule, such as a disputed claim, a
+proposal, or how work happens to run.
+
+```mermaid
+flowchart LR
+    S[source] --> I[ingest] --> G[(graph)]
+    G --> Q[query] --> A[answer]
+    R[reader and date] --> Q
+```
+
+A few rules the code always keeps:
+
+- How work really runs is never given as the rule.
+- A location exception only counts at its location.
+- Who may change which rule is read from the approved governance documents. No role is hard-coded.
+- `visible_to` is checked on every fact and passage, on every way of reading the graph. The model never decides it.
+- If you ask about a day before something existed, the answer is "not known", not the later value.
 
 ## Run it
 
-Prerequisites: Docker, and an Azure OpenAI deployment for the language model.
+You need Docker and an Azure OpenAI deployment.
 
 ```bash
 cp .env.example .env        # fill in the Azure OpenAI values and a Neo4j password
@@ -29,34 +74,38 @@ curl -X POST localhost:8000/query -H 'content-type: application/json' -d '{
   "reader": {"role": "Dispatch Team Lead", "location": "Munich"} }'
 ```
 
-A source can also be sent as `multipart/form-data` (a `file` plus metadata fields), or as a raw Markdown or
+A source can also be sent as `multipart/form-data` (a `file` plus the metadata as fields), or as a raw Markdown or
 PDF body with the metadata in the query string.
 
-## Load a folder of sources and ask the test questions
+## Loading a folder and the test questions
 
-`scripts/load_sources.py` sends every source in a folder (PDF, Markdown, JSON) through `POST /ingest`, oldest
-first, prints what each one did and keeps the full report in `results/ingest/<source id>.json`. Files without a
-source metadata block are skipped. Sending the same source again changes nothing, so the script can be re-run.
+`scripts/load_sources.py` sends every source in a folder (PDF, Markdown or JSON) to `/ingest`, oldest first. It
+prints what each source did and saves the full report in `results/ingest/<source id>.json`. Files without a source
+metadata block are skipped. Sending the same source twice changes nothing, so you can run it again.
 
 ```bash
 uv run python scripts/load_sources.py <folder> --url http://localhost:8000
 uv run python scripts/run_test_questions.py --url http://localhost:8000   # writes results/test_questions.md
 ```
 
-`scripts/test_questions.json` holds the test questions: the question, who asks (role and location), the date, what
-a person should find in the answer, and the checks that decide pass or fail. `results/test_questions.md` lists for
-each question the answer, the facts and passages it rests on, the open points, the expectation and the result.
-`tests/fixtures/unseen/` holds invented sources dated after the real ones (a new role and location, an e-mail, a
-new document version, a governance change, an approval, a removal, an image) that the end-to-end tests load to
-show that nothing in the code knows the company.
+`scripts/test_questions.json` has the 33 test questions. Each one has the question, who asks, the date, what the
+answer should contain and the checks that decide pass or fail. `results/test_questions.md` shows the answer, the
+facts and passages behind it, the open points and the result for each question. All 33 pass.
+
+`tests/fixtures/unseen/` has invented sources that are newer than the real ones: a new role and location, an
+e-mail, a new document version, a governance change, an approval, a removal and an image. The end-to-end tests load
+them to check that nothing in the code knows this company.
 
 ## Looking at the graph
 
-**Neo4j Browser.** Open <http://localhost:7474>, connect to `bolt://localhost:7687` with the Neo4j user and
-password from `.env`. The graph has three kinds of node (`Entity`, `Fact`, `Source`); a fact is `ABOUT` an entity,
-`STATED_IN` one or more sources, and may be linked to other facts (`REPLACES`, `CONFLICTS_WITH`, `EXCEPTION_TO`,
-`DEPENDS_ON`). A source's facts are written in one step when its ingest finishes, so the graph is empty until
-the first source is done. Some queries to start with:
+The graph has three kinds of node: `Entity` (a thing the company talks about), `Fact` (one statement about an
+entity) and `Source` (a document or an interview). A fact points to its entity with `ABOUT` and to where it was said
+with `STATED_IN`. Facts can also point to other facts: `REPLACES`, `CONFLICTS_WITH`, `EXCEPTION_TO` and
+`DEPENDS_ON`. A source is written in one step when its ingest ends, so the graph stays empty until the first source
+is done.
+
+To look at it in the Neo4j Browser, open <http://localhost:7474> and connect to `bolt://localhost:7687` with the
+user and password from `.env`. Some queries to start with:
 
 ```cypher
 // what is in there
@@ -69,67 +118,158 @@ RETURN e.name, f.attribute, f.value, f.kind, f.status, f.valid_from, f.valid_to 
 // a fact, what it replaces or conflicts with, and where it was said
 MATCH p = (f:Fact)-[:ABOUT|STATED_IN|REPLACES|CONFLICTS_WITH|EXCEPTION_TO|DEPENDS_ON]-(x) RETURN p LIMIT 60
 
-// statements with the passage that carries them
+// statements with the passage they come from
 MATCH (f:Fact)-[r:STATED_IN]->(s:Source) RETURN f.statement, s.id, r.passage LIMIT 25
 
-// what is not (yet) the rule: statements nobody with authority made, and proposals waiting for approval
+// what is not the rule (yet): claims by someone without authority, and proposals waiting for approval
 MATCH (f:Fact) WHERE f.status IN ['disputed', 'proposed'] RETURN f.statement, f.status, f.approval_ref
 
 // who may read each source
 MATCH (s:Source)-[:VISIBLE_TO]->(a:Entity) RETURN s.id, collect(a.name) AS audience
 ```
 
-The Browser shows everything in the database. It is the view of the people who run the service; it does not
-apply a reader's permissions.
+The Browser shows everything in the database and ignores permissions. It is for whoever runs the service.
 
-**Reader-aware export.** The same graph through the API, filtered for one reader by the permission filter
-that `POST /query` uses. The reader's location is part of who is asking and never changes what is shown.
+The same graph is available through the API, filtered for one reader with the same permission filter that
+`/query` uses. The reader's location is part of who is asking, but it never changes what is shown.
 
-| Request | Returns |
-|---|---|
-| `GET /graph/export?role=Truck Driver&location=Berlin` | entities, facts (every status), sources, relationships. Source text only with `&include_content=true`. A fact appears if the reader may see at least one of its sources, and then lists only those. |
-| `GET /graph/facts?role=…&entity=…&status=…&kind=…&as_of=…` | a readable list of facts; `entity` is a name, alias or id, `status` is `valid`, `superseded`, `disputed`, `proposed` or `ended`, `kind` is `rule` or `practice`, `as_of` keeps the facts in force on that day |
-| `GET /graph/sources/{id}/dropped?role=…` | what the relevance gate left out of a source, and why. Only for the roles or groups in `ADMIN_ROLES` (default `Head of Logistics, Process Office`) and only for sources they may see themselves: `403` for other roles, `404` for a source they cannot see. |
+- `GET /graph/export?role=Truck Driver&location=Berlin` returns the entities, facts (every status), sources and
+  links this reader may see. Source text only comes with `&include_content=true`. A fact is shown if the reader may
+  see at least one of its sources, and then only those sources are listed.
+- `GET /graph/facts?role=...&entity=...&status=...&kind=...&as_of=...` returns a plain list of facts. `entity` can be
+  a name, an alias or an id. `kind` is `rule` or `practice`. `as_of` keeps the facts that hold on that day.
+- `GET /graph/sources/{id}/dropped?role=...` shows what the gate left out of a source, and why. Only the roles in
+  `ADMIN_ROLES` (default `Head of Logistics, Process Office`) can read it, and only for sources they may see. Other
+  roles get `403`, and a source they cannot see gives `404`.
 
-An unknown role gets an empty result, not an error. Whatever a hidden source said is left out: its facts, its
-text, its id, free-text reasons that name it, and entity descriptions written from it. Entity names and the
-structure between entities (which step is part of which process) are shown to every known reader.
+An unknown role gets an empty result, not an error. Anything a hidden source said is left out: its facts, its text,
+its id, any reason that names it and any entity description written from it. Entity names and the structure between
+entities (which step belongs to which process) are shown to every known reader.
 
-## Alternatives considered
+## Using it from an agent (MCP)
 
-Before settling on our own pipeline I ran two ready-made tools on the same sources with the same Azure OpenAI GPT-4o
-deployment and the same retry allowance: [llm-graph-builder](https://github.com/neo4j-labs/llm-graph-builder) (its
-backend in Docker, the way its UI drives it, 100-token chunks) and [langextract](https://github.com/google/langextract)
-(a library for grounded extraction). Costs use list prices of 2.50 / 10.00 USD per million input / output tokens; the
-real Azure price may differ, the ratios hold. Seconds include rate-limit waits, which differed between runs.
+`kg.mcp_server` is an MCP server (over stdio), so an agent can walk the graph as one reader. There is no raw Cypher
+tool on purpose, because it would read every node, including facts from restricted sources. Every tool needs the
+reader's `role` (and `location`) and goes through the same permission filter as the API. The tools only read.
 
-**Extraction on two interviews** (10 and 12 key items to find; "grounded" = the extracted text is in the source):
+- `find_entities(name)`: entities whose name or alias contains `name`, exact matches first.
+- `get_entity(entity_id)`: one entity.
+- `get_facts(entity_id, as_of, status, kind)`: the facts about an entity that this reader may see.
+- `traverse(from_id, relationship, direction)`: the neighbours over one kind of link. `DEPENDS_ON` with `in` means
+  "what depends on this".
+- `get_history(fact_id)`: what a fact replaced, what replaced it and what it conflicts with.
+- `ask(question, as_of)`: the answer from `/query`, with facts, sources and open points. This one needs the model.
 
-| | key items found | records | grounded | seconds | tokens | USD | scope, kind and date per record |
+Client configuration for Claude Desktop, Claude Code or any other MCP client. The server reads `.env` from the
+project folder:
+
+```json
+{
+  "mcpServers": {
+    "kranich-graph": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/knowledge_graph", "python", "-m", "kg.mcp_server"]
+    }
+  }
+}
+```
+
+## Tests
+
+```bash
+uv run pytest                  # 225 unit tests, no services needed
+uv run pytest -m integration   # 100 tests against Neo4j (docker compose up -d neo4j), with a scripted model
+uv run pytest -m e2e           # the real model, with the real sources and the unseen ones
+```
+
+The end-to-end tests load the real sources through the API and check the graph, the answers and the permissions
+against what the sources say. They need the Azure values in `.env` and an empty Neo4j, and they empty it again when
+they finish, so point them at a scratch database (`NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`) and not the one you
+work in. Model answers are cached in `.cache/llm`, so a second run is fast and free.
+
+## Known problems
+
+These are the weak spots I know about, with what I would do about them.
+
+### Ids can change when you reload
+
+If I load the same folder into an empty graph twice, the statements are the same, but about 7 in 100 facts end up
+under a differently named entity. The id of a fact is built from its entity, attribute, place and value, so those
+facts get new ids. The 33 questions pass every time. One end-to-end test (the removal of the Friday debrief) failed
+once in three runs because of it.
+
+I have not found why the name matching differs between two loads. My guess is the order in which things arrive. The
+same weakness stores one statement under several entities: 29 of 1,718 facts are word-for-word copies, and many more
+say the same in other words. The service has to find those copies later to replace old values correctly.
+
+The first fix is to make the name matching choose in a fixed order. The bigger fix is to store each statement once
+and link it to every entity it is about, so it matters much less where a claim lands. That needs a check for "same
+meaning?", a full reload and a re-run of all tests, so I did not start it.
+
+### A role cannot both propose and change a rule
+
+If one source says a role may propose new exceptions and also change approved ones, only "propose" is kept. The
+unseen governance update does this for the Dispatch Team Lead, so a later e-mail from that role changes nothing. I
+did this on purpose: ignoring a valid change is better than letting someone change a rule they may not. A test
+checks it. To fix it properly, the two rights need to be stored separately.
+
+### Entity names of restricted sources are visible
+
+The export shows every entity name to every known reader. If a name only appears in a restricted interview, a reader
+can see the name, but not its statements, its text or its source id. I kept the names so that the structure is
+complete for everyone. A stricter rule would hide an entity when every source that mentions it is hidden from the
+reader.
+
+### Tables in PDFs
+
+Tables in PDFs are only partly read. I think a cell can lose its row and column heading, because the PDF reader
+gives plain text, but I have not checked this on a real table. Reading a table as rows with their headings before
+extraction should fix it.
+
+### Cost
+
+Ingesting one interview costs about 1.20 USD, and about 70% of that is the extraction step (174k of 255k tokens in
+the interview I measured). A question costs about 0.01 USD. A shorter extraction prompt, or langextract for this
+step only, could bring the ingest cost down a lot. I would only keep it if all tests still pass.
+
+With another day I would do these in this order: ids, roles, cost, names, tables.
+
+## Alternatives I tried
+
+Before building my own pipeline I tried two ready-made tools on the same sources, with the same GPT-4o deployment:
+[llm-graph-builder](https://github.com/neo4j-labs/llm-graph-builder) (its backend in Docker, driven the way its web
+page does it, with 100-token chunks) and [langextract](https://github.com/google/langextract) (a library that
+extracts text together with its exact position in the source). Costs use list prices of 2.50 and 10.00 USD per
+million input and output tokens. Real Azure prices may differ, but the ratios stay the same. Seconds include waiting
+for rate limits, which differed between runs.
+
+First, only the extraction, on two interviews with 10 and 12 key items to find. "Found in source" means the
+extracted text really is in the source.
+
+| | key items found | records | found in source | seconds | tokens | USD | scope, kind and date per record |
 |---|---|---|---|---|---|---|---|
 | this service, interview 2 | 10 / 10 | 233 | 233 | 293 | 251k | 1.17 | yes |
 | this service, interview 3 | 12 / 12 | 203 | 203 | 217 | 174k | 0.89 | yes |
-| langextract, interview 2 | 10 / 10 | 181 | 181 | 50 | 35k | 0.17 | only because our schema was given to it |
+| langextract, interview 2 | 10 / 10 | 181 | 181 | 50 | 35k | 0.17 | only because I gave it our schema |
 | langextract, interview 3 | 11 / 12 | 184 | 184 | 45 | 34k | 0.16 | same |
 | llm-graph-builder core, interview 2 | 10 / 10 | 526 | 481 | 150 | 137k | 0.59 | no |
 | llm-graph-builder core, interview 3 | 11 / 12 | 499 | 492 | 182 | 127k | 0.55 | no |
 
-**The whole path.** Our ingest of one interview, with entity resolution, the judges and the write: 68 model calls,
-255k tokens, about 1.20 USD; a question costs 3 to 5 calls, 3 to 4k tokens (about 0.01 USD) and 3 to 6 seconds.
-llm-graph-builder loaded all six sources in 25 minutes and 1.08M tokens (about 4.7 USD) into 1,092 entity nodes and
-579 chunks; its chat answers a question in 3 s with 1.4k tokens (vector mode) or 20 s with 10k tokens (graph mode).
-Of the 33 test questions, the answer text passed the checks that can be applied to plain text in 18 (vector) and 17
-(graph) cases; this service passes all 33, including the checks on the facts, sources and open points behind each
-answer.
+Then the whole path. One interview through this service (matching names, checking overlaps, saving) takes 68 model
+calls and 255k tokens, about 1.20 USD. A question takes 3 to 5 calls, 3 to 4k tokens (about 0.01 USD) and 3 to 6
+seconds. llm-graph-builder loaded all six sources in 25 minutes and 1.08M tokens (about 4.7 USD), into 1,092 entity
+nodes and 579 chunks. Its chat answers in 3 s with 1.4k tokens (vector mode) or in 20 s with 10k tokens (graph mode).
+On the 33 test questions its answer text passed the checks that work on plain text in 18 cases (vector) and 17
+(graph). This service passes all 33, including the checks on the facts, sources and open points behind each answer.
 
-**What the tools do not have.** Neither keeps a status or validity per statement: asked for a day before the first
-document existed, llm-graph-builder still answered 17:30, where this service says it is not known. Neither knows who
-may change a rule, so nothing is superseded, disputed or left pending. llm-graph-builder has no per-source audience:
-for a Truck Driver it listed the restricted interview as a source in 1 question (vector mode) and in 2 questions
-(graph mode), and in one of them answered with its content. Its entities carry an id, an embedding and a description
-only, its relationships a description, and its retrieval is a fixed Cypher template, so `visible_to`, validity and
-authority would have to be added inside their backend. langextract has no storage, graph, merge or permissions at all.
+What the two tools don't have matters more than the numbers. Neither keeps a status or dates for each statement.
+Asked about a day before the first document existed, llm-graph-builder still answered 17:30, where this service says
+it is not known. Neither knows who may change a rule, so nothing is replaced, disputed or left pending.
+llm-graph-builder has no audience per source: for a Truck Driver it named the restricted interview as a source in 1
+question (vector mode) and 2 questions (graph mode), and once it answered with its content. Its entities only hold
+an id, an embedding and a description, so `visible_to`, dates and authority would have to be built into its backend.
+langextract has no storage, graph, merging or permissions at all.
 
-So: langextract is the cheapest and fastest extractor and a good model for a lighter extraction prompt (it is the
-largest cost lever left here); llm-graph-builder is a good generic chunk-search graph; neither replaces the parts
-this service exists for.
+In short, langextract is the cheapest and fastest extractor and a good model for a lighter extraction prompt, which
+is the biggest cost saving left here. llm-graph-builder is a good general graph for searching chunks. Neither
+replaces what this service is for.

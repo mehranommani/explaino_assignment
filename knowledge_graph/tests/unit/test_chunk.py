@@ -118,7 +118,7 @@ def parts_of(text, start=10):
 ROWS = [f"At {h:02d}:00 the team does the step number {h} of the operating day." for h in range(8, 20)]
 
 
-def test_a_dense_chunk_is_cut_at_a_blank_line_near_the_middle_with_exact_offsets():  # T-GATE-15
+def test_a_dense_chunk_is_cut_at_a_blank_line_near_the_middle_with_exact_offsets():
     text = "\n\n".join(ROWS)
     chunk, (a, b) = parts_of(text)
     assert a.text.count("step number") == b.text.count("step number") == 6
@@ -128,7 +128,7 @@ def test_a_dense_chunk_is_cut_at_a_blank_line_near_the_middle_with_exact_offsets
     assert a.end <= b.start
 
 
-def test_a_chunk_without_blank_lines_is_cut_at_a_line_break_then_at_a_sentence_end():  # T-GATE-15
+def test_a_chunk_without_blank_lines_is_cut_at_a_line_break_then_at_a_sentence_end():
     for sep in ("\n", " "):
         text = sep.join(ROWS)
         chunk, parts = parts_of(text)
@@ -136,7 +136,7 @@ def test_a_chunk_without_blank_lines_is_cut_at_a_line_break_then_at_a_sentence_e
         assert "".join("".join(p.text.split()) for p in parts) == "".join(text.split())
 
 
-def test_a_short_chunk_or_one_without_a_place_to_cut_is_not_cut():  # T-GATE-15
+def test_a_short_chunk_or_one_without_a_place_to_cut_is_not_cut():
     assert parts_of("short text\n\nmore")[1] == []
     assert parts_of("word " * 200)[1] == []
 

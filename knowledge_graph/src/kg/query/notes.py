@@ -1,5 +1,5 @@
-"""Wording of open points and dates, by code from kind, status and precision. The LLM never words
-what is disputed, pending or only practice, so it cannot be given as the rule (Q4, ADR 0005)."""
+"""The wording of open points and dates, made by code from kind, status and date precision. The
+model never words what is disputed, pending or only practice, so it cannot be given as the rule."""
 
 import datetime as dt
 

@@ -1,4 +1,4 @@
-"""Provider interface: the rest of the code never imports a vendor SDK (ADR 0012)."""
+"""Provider interface: the rest of the code never imports a vendor SDK."""
 
 from dataclasses import dataclass
 from typing import Any, Protocol

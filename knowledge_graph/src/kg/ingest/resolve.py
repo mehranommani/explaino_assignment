@@ -1,7 +1,7 @@
-"""Entity and attribute resolution: the same thing keeps one id (data-model.md, Entity).
-Order: exact key -> first name at the speaker's site -> full-text + vector candidates ->
-LLM judge (batched) -> create. Entities are written as they are resolved, one commit each, so
-the search indexes see them for the next mention."""
+"""Matching names to entities and attributes, so the same thing keeps one id. Order: exact key,
+then the first name at the speaker's site, then full-text and vector candidates, then the model judge (in batches),
+then create a new entity. Entities are written as soon as they are matched, one commit each, so the search indexes
+already see them for the next mention."""
 
 import re
 from collections.abc import Callable
@@ -131,9 +131,9 @@ class Resolver:
         return next((e for e in self.repo.find_entities_by_key(name_key(name)) if kind_slug(e.kind) in kinds), None)
 
     def lookup(self, name: str, question: str) -> list[Entity]:
-        """For questions: the existing entities a phrase points at, by exact key, else the pick of a judge
-        that reads the phrase in its question. Any kind. Never creates or changes anything. A question may
-        use everyday words, so this judge is more generous than the one that merges entities."""
+        """For questions: finds the existing entities a phrase points at, by exact key, or else by a model judge that
+        reads the phrase in its question. Any kind. It never creates or changes anything. Questions use everyday words, so
+        this judge is more generous than the one that merges entities."""
         key = name_key(name)
         if not key:
             return []
@@ -235,7 +235,7 @@ class Resolver:
         return entity
 
     def ensure_company_role(self, role: Entity, source: Source) -> None:
-        """Every role of the company is a member of "all employees" (ADR 0009)."""
+        """Every role of the company is a member of "all employees"."""
         everyone = self.find(ALL_EMPLOYEES, {Kind.GROUP}) or self.one(Mention(ALL_EMPLOYEES, Kind.GROUP), source)
         self.repo.relate(Node.ENTITY, role.id, Rel.MEMBER_OF, Node.ENTITY, everyone.id, source_id=source.id)
 

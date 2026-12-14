@@ -33,7 +33,7 @@ def fact(fid, status="valid", **kw):
     return Fact(**{**base, **kw})
 
 
-def test_facts_keep_subject_scope_key_and_approval_ref_and_can_be_found(repo, track):  # T-DEC-01
+def test_facts_keep_subject_scope_key_and_approval_ref_and_can_be_found(repo, track):
     a = fact("fact:zz-test-a")
     b = fact("fact:zz-test-b", status="proposed", approval_ref="CR-ZZTEST-1", approval_state="pending",
              scope_key="ent:location:zz-test-hh")
@@ -47,7 +47,7 @@ def test_facts_keep_subject_scope_key_and_approval_ref_and_can_be_found(repo, tr
     assert repo.proposed_by_ref(["CR-ZZTEST-2"]) == []
 
 
-def test_the_approver_of_an_approved_document_carries_the_authority(repo, cleanup):  # T-DEC-02
+def test_the_approver_of_an_approved_document_carries_the_authority(repo, cleanup):
     src = Source(id="ZZ-TEST-DOC", kind="process_document", status="approved", author="ZZ Test Pia",
                  role="ZZ Test Process Manager", location="company-wide", date=date(2026, 1, 15),
                  approved_by="ZZ Test Hanna (ZZ Test Head)", effective_from=date(2026, 2, 1))
@@ -58,7 +58,7 @@ def test_the_approver_of_an_approved_document_carries_the_authority(repo, cleanu
     assert rc.authority_role_id == "ent:role:zz-test-head" and rc.speaker_location_id is None
 
 
-def test_an_interview_speaker_carries_their_own_authority_and_site(repo, cleanup):  # T-DEC-03
+def test_an_interview_speaker_carries_their_own_authority_and_site(repo, cleanup):
     src = Source(id="ZZ-TEST-INT", kind="interview_transcript", author="ZZ Test Max", role="ZZ Test Keeper",
                  location="ZZ Test Hamburg", date=date(2026, 5, 6))
     out = resolve_extraction(Resolver(repo, FakeProvider(), today=lambda: date(2026, 12, 14)), src,

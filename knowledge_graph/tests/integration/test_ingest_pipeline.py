@@ -28,7 +28,7 @@ def all_facts(repo):
     return [Fact(**_props(r["n"])) for r in repo._run("MATCH (f:Fact) RETURN f AS n")]
 
 
-def test_the_first_sources_are_added_with_links_and_all_buckets(run, repo):  # T-ING-20, T-ING-10
+def test_the_first_sources_are_added_with_links_and_all_buckets(run, repo):
     report = start(run)
     assert {repo.get_fact(a.fact_id).value for a in report.added} == {"17:30", "at the freeze"}
     assert report.model_dump().keys() >= {"added", "confirmed", "superseded", "disputed", "pending", "ended", "affected", "dropped"}
@@ -38,7 +38,7 @@ def test_the_first_sources_are_added_with_links_and_all_buckets(run, repo):  # T
     assert ("STATED_IN", "ZZ-TEST-DOC") in edges and ("ABOUT", fact.subject_id) in edges
 
 
-def test_the_same_source_twice_changes_nothing(run, repo):  # T-ING-18
+def test_the_same_source_twice_changes_nothing(run, repo):
     start(run)
     def counts():
         return (repo._run("MATCH (n) RETURN count(n) AS c")[0]["c"], repo._run("MATCH ()-[r]->() RETURN count(r) AS c")[0]["c"])
@@ -49,7 +49,7 @@ def test_the_same_source_twice_changes_nothing(run, repo):  # T-ING-18
     assert counts() == before
 
 
-def test_an_authorised_change_supersedes_and_reports_what_it_touches(run, repo):  # T-ING-05, T-ING-16
+def test_an_authorised_change_supersedes_and_reports_what_it_touches(run, repo):
     start(run)
     report = run("ZZ-TEST-HEAD", [freeze("17:00", proposed_valid_from="2026-05-04", decision_refs=[REF], change_type="changes")],
                  date="2026-04-21", **HEAD)
@@ -67,7 +67,7 @@ def test_an_authorised_change_supersedes_and_reports_what_it_touches(run, repo):
     assert all(a.because_of for a in report.affected)
 
 
-def test_a_removal_ends_the_fact_and_keeps_it(run, repo):  # T-ING-15
+def test_a_removal_ends_the_fact_and_keeps_it(run, repo):
     start(run)
     report = run("ZZ-TEST-END", [freeze("17:30", proposed_valid_from="2026-06-01", change_type="ends",
                                           decision_refs=[REF])], date="2026-05-20", **HEAD)
@@ -77,7 +77,7 @@ def test_a_removal_ends_the_fact_and_keeps_it(run, repo):  # T-ING-15
     assert any("loading list" in a.name.lower() for a in report.affected)
 
 
-def test_sources_keep_their_audience_and_a_confirming_source_widens_the_fact(run, repo):  # T-ING-17
+def test_sources_keep_their_audience_and_a_confirming_source_widens_the_fact(run, repo):
     start(run)
     run("ZZ-TEST-OFFICE", [freeze("17:30")], date="2026-03-05", visible_to=[P + "Office"], **HEAD)
     report = run("ZZ-TEST-CREW", [freeze("17:30")], date="2026-03-06", visible_to=[P + "Crew"], **HEAD)
@@ -119,7 +119,7 @@ def test_an_unusable_governance_statement_is_dropped_not_decided(run, repo):
     assert [d.type for d in report.dropped] == ["governance"] and not report.added and not report.disputed
 
 
-def test_an_old_value_restated_without_authority_is_disputed_and_the_history_stays(run, repo):  # T-ING-08
+def test_an_old_value_restated_without_authority_is_disputed_and_the_history_stays(run, repo):
     start(run)
     changed = run("ZZ-TEST-HEAD", [freeze("17:00", proposed_valid_from="2026-05-04", decision_refs=[REF], change_type="changes")],
                   date="2026-04-21", **HEAD)
@@ -133,7 +133,7 @@ def test_an_old_value_restated_without_authority_is_disputed_and_the_history_sta
     assert repo.get_fact(report.disputed[0].fact_id).status == FactStatus.DISPUTED
 
 
-def test_a_source_without_an_audience_is_warned_about(run):  # T-PERM-16
+def test_a_source_without_an_audience_is_warned_about(run):
     report = run("ZZ-TEST-NOAUD", [freeze("17:30")], date="2026-03-02", **HEAD)
     assert any("visible_to" in w for w in report.warnings)
     quiet = run("ZZ-TEST-AUD", [freeze("17:30")], date="2026-03-03", visible_to=["all employees"], **HEAD)

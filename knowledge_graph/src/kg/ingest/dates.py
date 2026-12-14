@@ -1,5 +1,5 @@
-"""Dates of a claim (ADR 0010, 0011): which date starts its validity, how precise it is, and
-how far to trust it. Pure functions, no I/O."""
+"""Dates of a claim: which date starts its validity, how exact it is (day, month, ...) and how
+much to trust it. Plain functions, no I/O."""
 
 import re
 from dataclasses import dataclass
@@ -51,9 +51,9 @@ def resolve_dates(claim: Claim, source: Source) -> Dates:
 
 
 def share_start_days(claims: list[Claim], source: Source) -> list[Claim]:
-    """A rule stated without a day, or with "now" (the source's own day), takes the day another claim of the same
-    source names for the same attribute and value: one decision, said twice, starts once (the entities may be
-    named differently)."""
+    """A rule written without a day, or with "now" (the source's own day), takes the start day that another claim in the
+    same source gives for the same attribute and value. One decision said twice starts once, even if the entities are
+    named differently."""
     named: dict[tuple[str, str], Claim] = {}
     for c in claims:
         day, precision = parse_stated(c.proposed_valid_from)

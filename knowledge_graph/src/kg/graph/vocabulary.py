@@ -1,6 +1,6 @@
-"""The fixed, domain-free vocabulary of the graph, defined once: node labels, relationship types,
-fact statuses and the entity kinds the code behaves differently for. Everything else (roles,
-rule names, attributes, other kinds) is data. Import these; do not write the strings again."""
+"""The fixed words of the graph, defined once: node labels, link types, fact statuses and the
+entity kinds the code treats specially. Everything else (roles, rule names, attributes) is data that comes from
+the sources. Import these names; do not type the strings again."""
 
 from enum import StrEnum
 
@@ -39,7 +39,7 @@ class FactStatus(StrEnum):
 
 
 class Kind(StrEnum):
-    """Entity kinds known to the code (ADR 0013). Others exist only after approval."""
+    """Entity kinds known to the code. Others exist only after approval."""
 
     PERSON = "person"
     ROLE = "role"

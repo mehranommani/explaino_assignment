@@ -10,7 +10,7 @@ def parsed(sid, content="Hello.", **meta):
     return from_json({"id": sid, "kind": "process_document", "date": "2026-06-01", "content": content, **meta})
 
 
-def test_same_source_twice_is_skipped_by_hash(repo, track):  # T-ING-18 (source part)
+def test_same_source_twice_is_skipped_by_hash(repo, track):
     track("ZZ-TEST-S1")
     assert store_source(repo, parsed("ZZ-TEST-S1")) is StoreOutcome.NEW
     first = repo.get_source("ZZ-TEST-S1").ingested_on

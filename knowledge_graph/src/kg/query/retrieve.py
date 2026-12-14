@@ -1,7 +1,7 @@
-"""Steps 2 and 3 of a query: find the facts, then the permission filter (ADR 0017). Everything that
-leaves this module has passed `filter_facts`. Facts reached over relationships are filtered again, and
-the walk starts from visible facts only, so a restricted fact cannot leak through what depends on it.
-Names are looked up read-only; no LLM decides what a reader may see."""
+"""Steps 2 and 3 of a query: find the facts, then apply the permission filter. Everything that
+leaves this module has passed `filter_facts`. Facts reached over links are filtered again, and the walk starts only
+from visible facts, so a restricted fact cannot leak through what depends on it. Names are looked up read-only. The
+model never decides what a reader may see."""
 
 from dataclasses import dataclass, field
 
@@ -58,9 +58,9 @@ def _process_order(repo: GraphRepository, roots: list[str]) -> dict[str, int]:
 
 
 def _narrow(llm: LLMProvider, visible: list[VisibleFact], wanted: list[str], label: str) -> list[VisibleFact]:
-    """Keep the rules and claims whose attribute is one the question asks for (all of them if none matches).
-    A practice of the subject stays whatever its attribute: "the freeze slips on Mondays" touches "when is
-    the freeze" though it names another attribute. Only attribute names of visible facts reach the judge."""
+    """Keeps the rules and claims whose attribute is one the question asks for (all of them if none matches). A
+    practice about the subject always stays: "the freeze slips on Mondays" matters for "when is the freeze" even
+    though it has another attribute. Only attribute names of visible facts reach the judge."""
     available = sorted({v.fact.attribute for v in visible if v.fact.kind != "practice"})
     keep: set[str] = set()
     unmatched = []
@@ -110,9 +110,9 @@ def _by_meaning(repo: GraphRepository, resolver: Resolver, question: str, reader
 
 
 def _as_sites(repo: GraphRepository, places: list[Entity], names: list[str]) -> list[Entity]:
-    """"Hamburg warehouse" may resolve to stray entities such as "Hamburg location" or just "warehouse". A place is
-    a site only if a source names it as its location; a name that contains a site's name stands for that site, any
-    other ("warehouse") is no site at all."""
+    """"Hamburg warehouse" may resolve to stray entities like "Hamburg location" or just "warehouse". A place counts
+    as a site only if a source names it as its location. A name that contains a site's name stands for that site; any
+    other name ("warehouse") is no site."""
     sites = {name_key(n): n for n in repo.source_locations() if not is_company_wide(n)}
     keys = [name_key(e.name) for e in places] + [name_key(n) for n in names]
     out: dict[str, Entity] = {}

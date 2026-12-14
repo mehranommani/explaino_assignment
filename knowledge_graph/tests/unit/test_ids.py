@@ -9,7 +9,7 @@ def test_entity_id_is_readable_and_stable():
     assert slug("  Head of  Logistics ") == "head-of-logistics"
 
 
-def test_time_notations_normalise_to_one_value():  # T-ING-19
+def test_time_notations_normalise_to_one_value():
     assert normalise_value("17:30", "time") == normalise_value("17.30", "time") == "17:30"
     assert normalise_value("9:05 Uhr", "time") == "09:05"
     assert normalise_value("15.00 – 16.45", "time_range") == normalise_value("15:00-16:45") == "15:00-16:45"
@@ -21,7 +21,7 @@ def test_decimal_numbers_are_not_read_as_times():
     assert normalise_value("25:99", "time") == "25:99"
 
 
-def test_same_inputs_same_fact_id_independent_of_spelling():  # T-ING-19
+def test_same_inputs_same_fact_id_independent_of_spelling():
     scope = scope_key(None)
     a = fact_id(SUBJ, "freeze time", scope, "17:30", "rule", "time")
     assert a == fact_id(SUBJ, "  Freeze  Time", scope, "17.30", "rule", "time")

@@ -1,4 +1,5 @@
-"""Store the Source node (idempotent by content hash) and link replaced versions."""
+"""Saves the source node. The same content is stored only once (checked by hash). Links a new
+version to the one it replaces."""
 
 from datetime import UTC, datetime
 from enum import StrEnum

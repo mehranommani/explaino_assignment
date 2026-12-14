@@ -79,14 +79,14 @@ def freezes(facts):
     return [f for f in facts if "freeze" in f.statement.lower() or "frozen" in f.statement.lower()]
 
 
-def test_the_handbook_adds_the_rule_from_its_effective_date(world):  # T-DEC-04
+def test_the_handbook_adds_the_rule_from_its_effective_date(world):
     reports, _, stated, _, _ = world
     assert reports["E2E-DOC"].added
     f = next(f for f in freezes(stated["E2E-DOC"]) if f.value.startswith("17:30"))
     assert f.valid_from == date(2026, 2, 1) and f.kind == "rule"
 
 
-def test_the_directors_decision_supersedes_from_the_named_day(world):  # T-DEC-05
+def test_the_directors_decision_supersedes_from_the_named_day(world):
     reports, _, stated, _, _ = world
     old = next(f for f in freezes(stated["E2E-DOC"]) if f.value.startswith("17:30"))
     new = next(f for f in freezes(stated["E2E-HEAD"]) if f.value.startswith("17:00") and f.kind == "rule")
@@ -95,14 +95,14 @@ def test_the_directors_decision_supersedes_from_the_named_day(world):  # T-DEC-0
     assert [(s.old_fact_id, s.new_fact_id) for s in reports["E2E-HEAD"].superseded] == [(old.id, new.id)]
 
 
-def test_the_unchanged_cutoff_is_not_a_change(world):  # T-DEC-06
+def test_the_unchanged_cutoff_is_not_a_change(world):
     reports, facts, _, _, _ = world
     cutoff = [f for f in facts.values() if "15:00" in f.value]
     assert cutoff and all(f.status == FactStatus.VALID for f in cutoff)
     assert not any("15:00" in f.value for f in facts.values() if f.status == FactStatus.SUPERSEDED)
 
 
-def test_a_drivers_rule_claim_never_changes_the_valid_rule(world):  # T-DEC-07
+def test_a_drivers_rule_claim_never_changes_the_valid_rule(world):
     reports, facts, _, _, _ = world
     times = [f for f in freezes(facts.values()) if re.fullmatch(r"\d\d:\d\d", f.value) and f.kind == "rule"]
     assert [f.value for f in times if f.status == FactStatus.VALID] == ["17:00"]
@@ -110,13 +110,13 @@ def test_a_drivers_rule_claim_never_changes_the_valid_rule(world):  # T-DEC-07
     assert [f.value for f in times if f.status == FactStatus.SUPERSEDED] == ["17:30"]  # history stays
 
 
-def test_the_same_source_again_changes_nothing(world):  # T-ING-18
+def test_the_same_source_again_changes_nothing(world):
     _, facts, _, again, repo = world
     assert again.outcome == "unchanged" and not again.added and not again.superseded
     assert len(repo._run("MATCH (f:Fact) RETURN f.id")) == len(facts)
 
 
-def test_the_report_always_has_the_seven_buckets(world):  # T-ING-20
+def test_the_report_always_has_the_seven_buckets(world):
     reports, _, _, _, _ = world
     for r in reports.values():
         assert set(r.model_dump()) >= {"added", "confirmed", "superseded", "disputed", "pending", "ended", "affected", "dropped"}

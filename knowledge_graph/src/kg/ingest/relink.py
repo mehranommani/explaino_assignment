@@ -1,8 +1,9 @@
-"""A change names the thing it changes in its own words ("vehicle request deadline"); the graph may hold the old
-value under other entities and properties, as the same sentence is often filed under several names. Without
-this step the change would open a new point and supersede nothing. Facts that say the old value are found by
-meaning across the graph, the model judges the wording, and code points a copy of the claim at each point where
-one conflicts, so the normal decision (authority, dates, supersession) runs there (ADR 0023)."""
+"""Finding the old value of a change. A change names the thing in its own words ("vehicle request
+deadline"), but the graph may hold the old value under other names, because one sentence is often filed under
+several entities. Without this step the change would open a new point and replace nothing.
+
+So: find the facts that say the old value, by meaning. The model judges the wording. The code points a copy of the
+claim at each place where one conflicts, and the normal decision (authority, dates, replacement) runs there."""
 
 from collections.abc import Callable
 from dataclasses import replace
@@ -53,9 +54,10 @@ def _stems(text: str) -> set[str]:
 
 
 def _aligned(rc: ResolvedClaim, old: Fact, repo: GraphRepository) -> ResolvedClaim:
-    """The claim at the scope of the old fact when it only adds conditions the old statement already carries in its
-    words ("in case of a loading discrepancy"): sources file the same sentence with and without that condition, and
-    a condition the old fact does not mention ("port container orders") makes the claim an exception, as before."""
+    """Puts the claim at the scope of the old fact when the claim only adds conditions that the old statement already
+    carries in its words (like "in case of a loading discrepancy"). Sources file the same sentence with and without
+    that condition. A condition the old fact does not mention ("port container orders") makes the claim an exception,
+    as before."""
     extra = _conditions(rc.scope_key) - _conditions(old.scope_key)
     if (not extra or _parts(old.scope_key) - _conditions(old.scope_key) != _parts(rc.scope_key) - _conditions(rc.scope_key)
             or not _conditions(old.scope_key) <= _conditions(rc.scope_key)):

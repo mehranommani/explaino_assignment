@@ -1,5 +1,5 @@
-"""What the extraction step returns. These models are also the JSON schema sent to the LLM,
-so every field is required (optional = nullable) and nothing is constrained beyond a type."""
+"""What the extraction step returns. These models are also the JSON schema sent to the model, so
+every field is required (optional means nullable) and nothing is limited beyond its type."""
 
 from dataclasses import dataclass, field
 from typing import Literal

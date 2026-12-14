@@ -1,4 +1,4 @@
-"""Typed nodes, field for field as in data-model.md."""
+"""Typed nodes: entities, facts and sources with their fields."""
 
 import datetime as dt
 from typing import Literal

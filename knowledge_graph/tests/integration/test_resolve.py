@@ -53,7 +53,7 @@ SRC = Source(id="ZZ-TEST-S", kind="interview_transcript", author="ZZ Test Felix"
              location="ZZ Test Munich", date=date(2026, 3, 10), extra={"interviewer": "ZZ Test Erika (ZZ Test Process Manager)"})
 
 
-def test_exact_match_by_name_alias_and_spelling_needs_no_llm(make, repo, judged):  # T-ING-02 (code part)
+def test_exact_match_by_name_alias_and_spelling_needs_no_llm(make, repo, judged):
     r = make()
     first = r.one(Mention("ZZ Test Tour plan freeze", "step", aliases=("ZZ Test freeze",)), SRC)
     for spelling in ("zz test freeze", "ZZ  Test Tour-plan freeze", "ZZ Test Tour plan freeze"):
@@ -61,7 +61,7 @@ def test_exact_match_by_name_alias_and_spelling_needs_no_llm(make, repo, judged)
     assert judged[0] == []
 
 
-def test_new_name_for_a_known_thing_is_added_as_alias_and_marked_changed(make, repo, judged):  # T-GATE-07
+def test_new_name_for_a_known_thing_is_added_as_alias_and_marked_changed(make, repo, judged):
     calls, rule = judged
     bridge = make().one(Mention("ZZ Test Koehlbrand bridge", "location", description="Bridge over the Elbe at the port"),
                         SRC)
@@ -88,7 +88,7 @@ def test_nothing_similar_creates_without_asking_the_judge(make, judged):
     assert judged[0] == []
 
 
-def test_first_name_in_a_source_resolves_to_the_person_at_that_site(make, repo, judged):  # T-GATE-06
+def test_first_name_in_a_source_resolves_to_the_person_at_that_site(make, repo, judged):
     r = make()
     munich = r.one(Mention("ZZ Test Munich", "location"), SRC)
     lead = r.one(Mention("ZZTestTomasz Wieczorek", "person"), SRC)
@@ -113,7 +113,7 @@ def test_full_name_replaces_a_first_name_only_entity(make, repo, judged):
     assert stored.name == "ZZTestMareike Tonnies" and stored.aliases == []  # a bare first name is never an alias
 
 
-def test_metadata_people_roles_departments_and_all_employees(make, repo):  # T-PERM-14
+def test_metadata_people_roles_departments_and_all_employees(make, repo):
     r = make()
     people = register_source_people(r, SRC)
     assert people.author.name == "ZZ Test Felix" and people.role.name == "ZZ Test Dispatcher"
@@ -134,7 +134,7 @@ def test_audience_names_resolve_to_roles_and_groups_and_default_to_deny_when_unk
     assert ALL in {n["id"] for n in repo.traverse("Entity", lead.id, "MEMBER_OF")}
 
 
-def test_attributes_reuse_the_spelling_already_on_the_subject(make, repo, cleanup):  # T-ING-02 (attributes)
+def test_attributes_reuse_the_spelling_already_on_the_subject(make, repo, cleanup):
     r = make()
     subject = r.one(Mention("ZZ Test Plan freeze", "step"), SRC)
     repo.upsert_fact(Fact(id="fact:zz-test-1", kind="rule", statement="s", attribute="freeze time", value="17:30",

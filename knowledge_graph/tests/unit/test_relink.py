@@ -1,4 +1,4 @@
-"""A change finds its old value under other entities and properties by meaning (ADR 0023)."""
+"""A change finds its old value under other entities and properties by meaning."""
 
 from types import SimpleNamespace
 

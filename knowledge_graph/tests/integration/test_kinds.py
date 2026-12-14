@@ -20,7 +20,7 @@ def world(repo, track):
         repo._run("MATCH (d:KindDecision {name: $n}) DETACH DELETE d", n=name)
 
 
-def test_unknown_kind_is_kept_as_a_pending_proposal_until_approved(world, repo, track):  # T-KIND-05
+def test_unknown_kind_is_kept_as_a_pending_proposal_until_approved(world, repo, track):
     src = Source(id="ZZ-KIND", kind="interview_transcript", location="Hamburg", date=date(2026, 5, 6))
     e = world.one(Mention("ZZTestKind Gadget", "ZZTestKind", "A made-up gadget used in the test warehouse"), src)
     track(e.id)
@@ -35,7 +35,7 @@ def test_unknown_kind_is_kept_as_a_pending_proposal_until_approved(world, repo, 
     assert again.normalise("ZZTestKind") == ("zztestkind", None)
 
 
-def test_mapped_kind_relabels_existing_and_future_entities(world, repo, track):  # T-KIND-06
+def test_mapped_kind_relabels_existing_and_future_entities(world, repo, track):
     src = Source(id="ZZ-KIND", kind="interview_transcript", location="Hamburg", date=date(2026, 5, 6))
     first = world.one(Mention("ZZTestMapped Alpha", "zztestmapped", "A made-up order class for the test"), src)
     track(first.id)
@@ -46,7 +46,7 @@ def test_mapped_kind_relabels_existing_and_future_entities(world, repo, track): 
     assert second.kind == "condition" and second.proposed_kind is None
 
 
-def test_a_later_mention_with_a_real_kind_upgrades_a_thing(world, repo, track):  # T-KIND-07
+def test_a_later_mention_with_a_real_kind_upgrades_a_thing(world, repo, track):
     src = Source(id="ZZ-KIND", kind="interview_transcript", location="Hamburg", date=date(2026, 5, 6))
     e = world.one(Mention("ZZTestKind Slot", "zztestkind", "A made-up booking slot used in the test"), src)
     track(e.id)

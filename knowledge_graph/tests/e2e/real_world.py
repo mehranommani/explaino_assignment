@@ -1,6 +1,6 @@
-"""The six real sources (data/, never published) loaded through the API with the real model, and the unseen
-sources of tests/fixtures/unseen. Needs an empty graph: it writes the whole company and removes it again,
-so a graph that already holds data is never touched (the test is skipped)."""
+"""The six real sources (data/, never published) loaded through the API with the real model, plus the unseen
+sources of tests/fixtures/unseen. It needs an empty graph. It writes the whole company and removes it again; if
+the graph already holds data, the test is skipped and nothing is touched."""
 
 import sys
 import time

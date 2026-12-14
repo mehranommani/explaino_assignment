@@ -55,7 +55,7 @@ def verdict(world, role, cls, change, **kw):
     return policy.check(entity.id, cls, change, date(2026, 6, 1), **kw)
 
 
-def test_the_policy_is_read_from_the_text(world):  # T-POL-14
+def test_the_policy_is_read_from_the_text(world):
     assert verdict(world, "site-director", "company-wide rule", "changes", via="explicit statement").result == "allowed"
     assert verdict(world, "site-director", "company-wide rule", "changes", via="decision note").result == "allowed"
     assert verdict(world, "shift-lead", "company-wide rule", "changes").result == "not_allowed"

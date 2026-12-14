@@ -12,7 +12,7 @@ from kg.graph.vocabulary import FactStatus, Node, Rel
 
 MODELS = {Node.ENTITY: Entity, Node.FACT: Fact, Node.SOURCE: Source}
 
-# (from label, to label) -> allowed relationship types, as in data-model.md.
+# (from label, to label) -> allowed relationship types.
 RELATIONSHIPS: dict[tuple[Node, Node], set[Rel]] = {
     (Node.FACT, Node.ENTITY): {Rel.ABOUT, Rel.APPLIES_AT, Rel.APPLIES_TO, Rel.BASED_ON, Rel.DEPENDS_ON},
     (Node.FACT, Node.SOURCE): {Rel.STATED_IN},
