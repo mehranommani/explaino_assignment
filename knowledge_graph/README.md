@@ -80,8 +80,9 @@ PDF body with the metadata in the query string.
 ## Loading a folder and the test questions
 
 `scripts/load_sources.py` sends every source in a folder (PDF, Markdown or JSON) to `/ingest`, oldest first. It
-prints what each source did and saves the full report in `results/ingest/<source id>.json`. Files without a source
-metadata block are skipped. Sending the same source twice changes nothing, so you can run it again.
+prints what each source did. With `--out <folder>` it also saves the full report of each source there. A report quotes
+the source text, so keep that folder out of git. Files without a source metadata block are skipped. Sending the same
+source twice changes nothing, so you can run it again.
 
 ```bash
 uv run python scripts/load_sources.py <folder> --url http://localhost:8000

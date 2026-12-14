@@ -1,8 +1,9 @@
-"""Ingest every source in a folder through POST /ingest, oldest first, and keep each report.
+"""Ingest every source in a folder through POST /ingest, oldest first, and print what each one did.
 
-    uv run python scripts/load_sources.py <folder> [--url http://localhost:8000] [--out results/ingest]
+    uv run python scripts/load_sources.py <folder> [--url http://localhost:8000] [--out reports]
 
-Files that carry no source metadata (a dataset README, the assignment text) are skipped. The same source
+With --out, the full report of each source is saved there as <source id>.json. A report quotes the source text,
+so keep that folder out of git. Files that carry no source metadata (a dataset README, the assignment text) are skipped. The same source
 sent twice leaves the graph unchanged, so the script can be run again."""
 
 import argparse
@@ -48,9 +49,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("folder", type=Path)
     ap.add_argument("--url", default="http://localhost:8000")
-    ap.add_argument("--out", type=Path, default=Path("results/ingest"))
+    ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
-    args.out.mkdir(parents=True, exist_ok=True)
+    if args.out:
+        args.out.mkdir(parents=True, exist_ok=True)
 
     todo = sources_in(args.folder)
     if not todo:
@@ -70,7 +72,8 @@ def main() -> int:
                 print(f"{sid}: HTTP {r.status_code} {r.text[:300]}")
                 return 1
             report = r.json()
-            (args.out / f"{sid}.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            if args.out:
+                (args.out / f"{sid}.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             print(f"{sid} ({time.monotonic() - started:.0f}s): {summary(report)}")
     return 0
 

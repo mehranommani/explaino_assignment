@@ -4,5 +4,6 @@ __pycache__/
 *.pyc
 .cache/
 
-# case-study material (not published)
+# case-study material and reports that quote it (not published)
 data/
+knowledge_graph/results/ingest/
