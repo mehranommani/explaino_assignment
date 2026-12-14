@@ -62,7 +62,7 @@ def world(run):  # noqa: F811
     run("ZZ-TEST-HEAD", [freeze("17:00", proposed_valid_from="2026-05-04", decision_refs=[REF], change_type="changes")],
         date="2026-04-21", visible_to=OPEN, dropped=[OPEN_TALK], **HEAD)
     run("ZZ-TEST-LOC", [cutoff("12:00", where=HAMBURG, for_what=[PORT], change_type="changes", proposed_valid_from="2026-05-01")],
-        date="2026-04-28", visible_to=OPEN, **HEAD)
+        date="2026-04-28", visible_to=OPEN, **{**HEAD, "location": HAMBURG})  # a site is a place a source comes from
     run("ZZ-TEST-SEC", [SECRET], date="2026-05-05", visible_to=[CHIEF], dropped=[SECRET_TALK], **HEAD)
     run("ZZ-TEST-CR", [freeze("16:30", proposed_valid_from="2026-08-01", decision_refs=[CR_REF], change_type="proposes")],
         date="2026-05-10", visible_to=[CHIEF], **HEAD)

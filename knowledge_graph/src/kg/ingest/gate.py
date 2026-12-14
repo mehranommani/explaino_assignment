@@ -61,6 +61,12 @@ class Gate:
     def _verified(self, passage: str) -> bool:
         return self._images or passage_in(passage, self._text)
 
+    def _verified_relation(self, passage: str) -> bool:
+        """A relation may also cite the section heading it sits under ("Section: 4 Day > 4.1 Fixed points"):
+        the structure of a document is real text of the source."""
+        heading = passage.removeprefix("Section:").split(">")[-1].strip() if passage.startswith("Section:") else ""
+        return self._verified(passage) or bool(heading) and passage_in(heading, self._text)
+
     @staticmethod
     def _drop(claim: ExtractedClaim | ExtractedRelation, chunk: int, type_: str, reason: str,
               statement: str | None = None) -> DroppedStatement:
@@ -101,7 +107,7 @@ class Gate:
                 claims.append(Claim(**data, chunk=chunk))
         relations: list[Relation] = []
         for r in extraction.relations:
-            if self._verified(r.passage):
+            if self._verified_relation(r.passage):
                 relations.append(Relation(**r.model_dump(), chunk=chunk))
             elif not self._from_metadata(r):
                 dropped.append(self._drop(r, chunk, "unverified", "the cited passage is not in the source text",

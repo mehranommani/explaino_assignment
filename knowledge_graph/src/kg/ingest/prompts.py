@@ -6,7 +6,7 @@ from kg.ingest.chunk import Chunk
 from kg.ingest.kinds import FIXED
 from kg.ingest.schemas import KnownEntity
 
-PROMPT_VERSION = "extract-v5"
+PROMPT_VERSION = "extract-v6"
 
 SYSTEM = """You read one chunk of a source about how a company works (a process document, an interview transcript, an e-mail, an image) and turn it into structured knowledge. The text may be German or English. Keep names and values in the language of the source.
 
@@ -30,7 +30,7 @@ Extract what a colleague could look up, or what a later source could confirm, ch
   - counterfactual: what would have happened in a case that did not happen ("had the quote been above...", "if X were...").
   - anecdote: something that happened once, a story about one event, one day or one person.
   - small_talk: chat or remarks unrelated to the company's processes.
-  - commentary: a reason, consequence, explanation, opinion or assessment about a process, not a fact about how it runs.
+  - commentary: a reason, consequence, explanation, opinion or assessment about a process, not a fact about how it runs. Also any statement about the document itself: its aim, what it covers, how it is structured, which version or history it has, which other documents it refers to.
   Include example, counterfactual, anecdote, small_talk and commentary statements too, so they can be logged as left out: give them a short reason and best-effort other fields (empty strings where nothing fits). Give the reason for every claim in one short sentence.
 - claims_to_be_rule: true only if the text presents the claim as how things officially are or must be done (a document, a decision, "that is the rule", "it must be"). false if it only describes what people do or know.
 - rule_class: what kind of rule or knowledge it is, by its subject and not by who says it: "company-wide rule" (applies at all locations), "location exception" (a deviation approved for one location), "internal warehouse procedure" (how a warehouse arranges its own work), "process document content" (a step or detail of a documented process), "described practice" (a practice), "governance policy" (who may decide, approve or change what).
@@ -40,6 +40,7 @@ Extract what a colleague could look up, or what a later source could confirm, ch
 - change_type: states (a plain statement of a rule or fact), changes (replaces an earlier value), ends (a step or rule stops existing), proposes (a proposal or request that is not decided), approves (approves an earlier proposal or request), confirms_unchanged (says that something stays as it was).
 - principle: only for governance policy claims: the id the text gives to the principle the claim comes from (for example "G1"); otherwise "".
 - Governance policy claims (rule_class "governance policy") say who may do what with which kind of rule. subject_name is the kind of rule: exactly one of the five rule_class names, spelled exactly like that ("company-wide rule", "location exception", "internal warehouse procedure", "process document content", "described practice"), the closest one even when the text words it differently (the routines a manager owns in their own area are "internal warehouse procedure"); subject_kind is "rule_class". attribute is exactly one of: "may be changed by" (the role may change it alone), "may be proposed by" (the role may propose a change), "approved by" (the role approves a proposal), "changed via" (how a change is made: "decision note", "explicit statement", "approved document version", "change request"), "limited to own location" (value "yes" if the role must belong to the location concerned). value is ONE role or way; give one claim per role or way. The first three attributes take a role or department as value ("all employees" if anybody may), never a way of changing; "changed via" takes only one of the four ways. A role that may only propose, prepare or explain a change goes under "may be proposed by", never under "may be changed by". Put a proposal or an approval on the kind of rule it is about. A statement that describing a practice does not change a rule is: subject "described practice", "may be changed by", value "nobody". Example: "Only the Site Director changes a company-wide rule, by decision note or by an explicit statement; a shift lead may propose a change" gives four claims: (company-wide rule, may be changed by, Site Director), (company-wide rule, changed via, decision note), (company-wide rule, changed via, explicit statement), (company-wide rule, may be proposed by, shift lead). Do not extract other facts about the principles themselves (their purpose, their tests, examples).
+- list_item: true if the claim is one item of a list, so that other items of the same attribute hold at the same time (check items, required fields, recorded fields, topics, tasks, responsibilities, members, locations, documents used). false for a single current value that a change would replace (a time, a duration, a limit, a threshold, who decides, a yes/no).
 - depends_on: other things this claim's value follows from, as "subject: attribute" ("Tour plan freeze: freeze time" for "the loading list goes out at the freeze"); [] if none.
 - passage: the shortest piece of the chunk that carries the claim, copied character for character. Never paraphrase or join pieces. For an image, a short description of the image region instead.
 - confidence: 0 to 1, how sure you are that you read the claim correctly.
@@ -51,6 +52,15 @@ The named things your claims and relations are about, including the conditions t
 Between entities, only if the chunk says so: PART_OF (a step belongs to a process; order = its position if the text numbers it), OWNED_BY (a role or department is responsible for it: to_kind must be "role" or "group", never a person, step, document or other thing), HAS_ROLE (a person holds a role), MEMBER_OF (a role belongs to a group), APPLIES_AT (it exists or applies at a location). Give the same kinds of names as for claims, and a verbatim passage. Do not output the speaker's own role or location: they come from the source metadata.
 
 If the chunk contains no knowledge about how the company works, return empty lists."""
+
+
+TALK = """
+
+## This source is a spoken or written message, not a process document
+In addition to the rules above:
+- When a passage announces a decision or change that takes effect on a day, every claim that states a new value of that decision carries that day (proposed_valid_from) and the decision's id, even where its own sentence does not repeat them: the new freeze time, the new draft window and the new visibility time of one decision all start on the same day.
+- A change request or a wish for a change ("I filed CR-2026-031: drivers should be at the dock twenty minutes before the slot, not ten") is NOT commentary: it is a claim with change_type proposes, the proposed value, the request id in decision_refs and the scope the request names. The value it would replace is a separate claim only if the text states it as the current rule.
+- A statement about a value that is being replaced ("until 4 May it is 17:30", "instead of 17:30", "used to be 17:30") says nothing new: leave it out or give it as commentary."""
 
 
 def _meta_lines(source: Source) -> list[str]:
@@ -73,6 +83,12 @@ def _kinds(kinds: dict[str, str]) -> str:
     return "\n".join(f"- {k}: {d}" if d else f"- {k}" for k, d in kinds.items())
 
 
+def system_for(source: Source) -> str:
+    """Process documents get the base prompt, messages (interviews, e-mails, notes) the base plus TALK.
+    Both are fixed texts, so each caches."""
+    return SYSTEM if source.kind == "process_document" else SYSTEM + TALK
+
+
 def build_messages(source: Source, chunk: Chunk, known: list[KnownEntity] | None = None,
                    has_image: bool = False, kinds: dict[str, str] | None = None) -> list[dict]:
     ctx = []
@@ -90,4 +106,4 @@ def build_messages(source: Source, chunk: Chunk, known: list[KnownEntity] | None
         "KNOWN ENTITIES (use these exact names when the chunk refers to them)", _known(known or []), "",
         "CHUNK", body,
     ])
-    return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
+    return [{"role": "system", "content": system_for(source)}, {"role": "user", "content": user}]

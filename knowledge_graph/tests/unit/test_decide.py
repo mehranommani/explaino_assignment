@@ -139,9 +139,18 @@ def test_new_knowledge_with_a_month_date_keeps_the_precision():  # T-ING-10, T-T
 
 
 def test_a_since_date_after_the_source_date_is_rejected():  # T-TIME-15
-    d = run(rc(value="Fridays", attribute="tour debrief", proposed_valid_from="2026-09-01", precision="day"), [])
+    d = run(rc(value="Fridays", attribute="tour debrief", statement_type="practice", proposed_valid_from="2026-09-01",
+               precision="day"), [])
     f = d.facts[0]
     assert f.valid_from is None and f.valid_from_precision == "unknown" and f.known_since == date(2026, 4, 21)
+
+
+def test_a_rule_stated_for_a_later_day_starts_then_and_the_old_value_ends_the_day_before():  # T-TIME-16
+    claim = rc(value="17:00", change_type="states", proposed_valid_from="2026-05-04", precision="day",
+               date_phrase="from the fourth of May", decision_refs=["LOG-2026-009"])
+    d = run(claim, [fact()], source=interview(date(2026, 4, 21)))
+    assert d.action == Action.SUPERSEDED and d.facts[0].valid_from == date(2026, 5, 4)
+    assert [(c.fact_id, c.valid_to) for c in d.closes] == [(fact().id, date(2026, 5, 3))]
 
 
 def test_a_relative_date_resolved_by_the_extractor_is_stored():  # T-TIME-06
@@ -210,6 +219,22 @@ def test_a_removal_with_authority_ends_the_fact_and_keeps_it_in_history():  # T-
     assert [(c.fact_id, c.valid_to, c.status) for c in d.closes] == [(held.id, date(2026, 6, 30), FactStatus.ENDED)]
 
 
+def test_a_removal_also_ends_a_practice_that_is_held_today():  # T-ING-28
+    claim = rc(value="ended", attribute="existence", change_type="ends", proposed_valid_from="2026-07-17", precision="day")
+    held = fact("Fridays 14:00", kind="practice").model_copy(update={"attribute": "held on"})
+    d = run(claim, [held])
+    assert d.action == Action.ENDED and [(c.fact_id, c.valid_to) for c in d.closes] == [(held.id, date(2026, 7, 16))]
+
+
+def test_an_old_value_with_an_end_day_ends_the_old_fact_never_the_new_one_of_the_same_source():  # T-ING-27
+    old, new = fact("17:30"), fact("17:00", origin_source="INT-X", valid_from=date(2026, 5, 4))
+    claim = rc(value="17:30", change_type="ends", proposed_valid_from="2026-05-04", precision="day")
+    d = run(claim, [old, new])
+    assert d.action == Action.ENDED and [(c.fact_id, c.valid_to) for c in d.closes] == [(old.id, date(2026, 5, 3))]
+    only_new = run(claim, [new])  # the old one is closed already: nothing is left to end, nothing is added
+    assert only_new.action == Action.ENDED and only_new.closes == [] and only_new.facts == []
+
+
 def test_a_removal_without_authority_ends_nothing():
     claim = rc(value="ended", attribute="status", change_type="ends")
     d = run(claim, [fact()], verdict=REFUSED)
@@ -255,3 +280,51 @@ def test_a_value_that_comes_back_is_a_new_fact_and_history_is_not_overwritten():
     back = run(rc(value="17:30", change_type="changes", proposed_valid_from="2026-09-01", precision="day",
                   decision_refs=["LOG-2026-020"]), [old, now])
     assert back.action == Action.SUPERSEDED and back.facts[0].id not in (old.id, now.id) and back.facts[0].status == "valid"
+
+
+def test_another_item_of_a_list_adds_instead_of_contradicting_the_first():  # T-DEC-18
+    first = fact("lights").model_copy(update={"attribute": "check item", "id": "fact:rule:lights"})
+    item = rc(attribute="check item", value="tyres", list_item=True)
+    for verdict in (ALLOWED, REFUSED, NOPOLICY):
+        d = run(item, [first], verdict=verdict)
+        assert d.action in (Action.ADDED,) and d.facts[0].value == "tyres" and d.closes == [] and d.links == []
+    assert run(rc(attribute="check item", value="lights", list_item=True), [first]).action == Action.CONFIRMED
+
+
+def test_a_single_value_still_changes_when_the_claim_is_no_list_item():  # T-DEC-18
+    first = fact("17:30").model_copy(update={"origin_source": "DOC-OLD"})
+    assert run(rc(value="17:00", change_type="changes", list_item=False), [first]).action == Action.SUPERSEDED
+
+
+def test_two_statements_of_one_source_never_contradict_each_other_without_governance():  # T-DEC-19
+    stated = fact("20:00").model_copy(update={"origin_source": "DOC-X"})
+    d = run(rc(value="18:00", change_type="states"), [stated], verdict=NOPOLICY, source=document())
+    assert d.action == Action.ADDED and d.closes == [] and d.facts[0].status == FactStatus.VALID
+    other = run(rc(value="18:00", change_type="states"), [stated.model_copy(update={"origin_source": "DOC-Y"})],
+                verdict=NOPOLICY, source=document())
+    assert other.action == Action.DISPUTED
+
+
+def test_a_narrower_scope_stated_in_the_same_source_is_added_as_an_exception_even_without_governance():  # T-DEC-19
+    rule = fact("15:00").model_copy(update={"origin_source": "DOC-X"})
+    d = run(rc(loc="ent:location:hamburg", value="12:00", rule_class="location exception"), [rule], verdict=NOPOLICY,
+            source=document())
+    assert d.action == Action.ADDED and [(link.rel, link.to_id) for link in d.links] == [(Rel.EXCEPTION_TO, rule.id)]
+
+
+def test_a_rule_without_a_day_takes_the_day_another_claim_of_the_source_names_for_it():  # T-TIME-18
+    from kg.ingest.dates import share_start_days
+    src = interview()
+    named = gated(statement="Decision LOG-2026-009 sets the freeze to 17:00 from 4 May", attribute="freeze time",
+                  value="17:00", proposed_valid_from="2026-05-04", decision_refs=["LOG-2026-009"], change_type="changes")
+    bare = gated(statement="The plan is frozen at 17:00.", attribute="freeze_time", value="17:00")
+    other = gated(statement="Tours leave at 17:00.", attribute="departure", value="17:00")
+    out = share_start_days([named, bare, other], src)
+    assert out[1].proposed_valid_from == "2026-05-04" and out[1].decision_refs == ["LOG-2026-009"]
+    assert out[2].proposed_valid_from is None and out[0] is named
+    now = gated(statement="After the freeze starts now at 17:00", attribute="freeze time", value="17:00",
+                proposed_valid_from="2026-04-21", decision_refs=["LOG-2026-009"], change_type="changes")
+    assert share_start_days([named, now], src)[1].proposed_valid_from == "2026-05-04"  # "now" is the day of the source
+    past = gated(statement="Frozen at 17:00 since 1 April", attribute="freeze time", value="17:00",
+                 proposed_valid_from="2026-04-01")
+    assert share_start_days([past, bare], src)[1].proposed_valid_from is None  # a day before the source names no decision

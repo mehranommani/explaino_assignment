@@ -6,16 +6,27 @@ import threading
 from collections.abc import Callable
 from datetime import date
 
+from kg.graph.fact_index import embed_missing_facts
 from kg.graph.models import Fact
 from kg.graph.repository import GraphRepository
 from kg.graph.vocabulary import FactStatus, Node, Rel
 from kg.ingest.affected import find_affected
 from kg.ingest.chunk import chunk_source
+from kg.ingest.dates import share_start_days
 from kg.ingest.decide import Action, Decision, decide
 from kg.ingest.extract import extract_source
 from kg.ingest.kinds import Kinds
+from kg.ingest.overlap import mark_overlap
 from kg.ingest.parse import ParsedSource
-from kg.ingest.policy import GOVERNANCE, Policy, policy_facts
+from kg.ingest.policy import (
+    CHANGED_BY,
+    GOVERNANCE,
+    Policy,
+    is_policy_claim,
+    policy_facts,
+    states_governance,
+)
+from kg.ingest.relink import link_changes
 from kg.ingest.report import IngestReport, build_report
 from kg.ingest.resolve import Resolver
 from kg.ingest.resolve_source import ResolvedClaim, resolve_extraction
@@ -42,7 +53,7 @@ class Ingestor:
 
     def _extract_with_llm(self, parsed: ParsedSource) -> ExtractionResult:
         source = parsed.source
-        return extract_source(self.llm, source, chunk_source(source), images=parsed.images,
+        return extract_source(self.llm, source, chunk_source(source, bool(parsed.images)), images=parsed.images,
                               kinds=Kinds(self.repo).allowed())
 
     def ingest(self, parsed: ParsedSource) -> IngestReport:
@@ -68,12 +79,21 @@ class Ingestor:
             if id(rc) in used:
                 continue
             if rc.claim.rule_class == GOVERNANCE:  # a governance statement that is no usable policy
-                dropped.append(DroppedStatement(statement=rc.claim.statement, type="governance",
-                                                reason="not a usable governance statement: the value does not fit the attribute",
+                if not states_governance(source, rc):
+                    why = "governance is read from approved documents and decision notes only"
+                elif is_policy_claim(rc) == CHANGED_BY:
+                    why = "the same source lists this role as proposer too: only the right to propose is kept"
+                else:
+                    why = "not a usable governance statement: the value does not fit the attribute"
+                dropped.append(DroppedStatement(statement=rc.claim.statement, type="governance", reason=why,
                                                 passage=rc.claim.passage, chunk=rc.claim.chunk))
             else:
                 claims.append(rc)
         source.dropped = [d.model_dump() for d in dropped]
+        for rc, claim in zip(claims, share_start_days([rc.claim for rc in claims], source), strict=True):
+            rc.claim = claim
+        claims = link_changes(self.llm, claims, self.repo, resolver.embed_fn, source.id)
+        mark_overlap(self.llm, claims, self.repo.facts_about_subject)
 
         decisions: list[Decision] = []
         with self.repo.transaction() as tx:
@@ -91,6 +111,7 @@ class Ingestor:
                 decisions.append(decision)
             link_dependencies(tx, decisions)
             affected = self._affected(tx, decisions)
+        embed_missing_facts(self.repo, resolver.embed_fn)
         return build_report(source.id, decisions, affected, dropped, warnings)
 
     def _warnings(self, source, earlier) -> list[str]:

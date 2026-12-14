@@ -96,7 +96,10 @@ def create_app(make_ingestor: Callable[[Driver], Ingestor] = default_ingestor,
     @app.post("/ingest", response_model=IngestReport)
     async def ingest(request: Request) -> IngestReport:
         parsed = await read_source(request)
-        return await run_in_threadpool(app.state.ingestor.ingest, parsed)
+        try:
+            return await run_in_threadpool(app.state.ingestor.ingest, parsed)
+        except LLMError as err:
+            raise HTTPException(502, f"the language model could not process the source: {err}") from None
 
     @app.post("/query", response_model=QueryResponse)
     async def query(body: QueryRequest) -> QueryResponse:

@@ -2,7 +2,7 @@
 at paragraph, heading or turn boundaries. Offsets point into Source.content."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from kg.graph.models import Source
 
@@ -25,6 +25,25 @@ class Chunk:
     context: str = ""  # heading path, or the question the answer responds to
     speaker: str | None = None
     timestamp: str | None = None
+
+
+MIN_SPLIT = 400  # a shorter chunk is not cut again
+
+
+def halves(chunk: "Chunk") -> list["Chunk"]:
+    """The chunk cut in two near its middle, at a blank line, else a line break, else a sentence end. For
+    text so dense that its extraction does not fit one answer. Empty if there is nowhere to cut."""
+    text = chunk.text
+    if len(text) < MIN_SPLIT:
+        return []
+    for pattern in (r"\n[ \t]*\n", r"\n", r"(?<=[.;:!?])\s"):
+        cuts = [m for m in re.finditer(pattern, text) if len(text) // 5 < m.start() < len(text) * 4 // 5]
+        if cuts:
+            cut = min(cuts, key=lambda m: abs(m.start() - len(text) // 2))
+            first, second = text[: cut.start()], text[cut.end():]
+            return [replace(chunk, text=first, end=chunk.start + len(first)),
+                    replace(chunk, text=second, start=chunk.start + cut.end())]
+    return []
 
 
 def _trim(content: str, start: int, end: int) -> tuple[int, int]:
@@ -149,9 +168,9 @@ def chunk_interview(content: str, source: Source) -> list[Chunk]:
     return _number(items)
 
 
-def chunk_source(source: Source) -> list[Chunk]:
+def chunk_source(source: Source, has_images: bool = False) -> list[Chunk]:
     kind = source.kind.lower()
-    if kind == "image":
+    if kind == "image" or (has_images and not source.content.strip()):  # the type may be any word, e.g. a sketch
         return [Chunk(index=0, text="", start=0, end=0)]
     if "interview" in kind:
         return chunk_interview(source.content, source)

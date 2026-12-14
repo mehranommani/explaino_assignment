@@ -117,6 +117,26 @@ class GraphRepository:
                          "YIELD node, score RETURN node AS n, score", v=vector, limit=limit)
         return [(Entity(**_props(r["n"])), r["score"]) for r in rows]
 
+    def source_locations(self) -> list[str]:
+        """The sites the company's own sources name as theirs (the `location` of a source)."""
+        rows = self._run(f"MATCH (s:{Node.SOURCE}) WHERE s.location IS NOT NULL RETURN DISTINCT s.location AS l ORDER BY l")
+        return [r["l"] for r in rows]
+
+    def facts_missing_embedding(self, limit: int = 500) -> list[tuple[str, str]]:
+        rows = self._run(f"MATCH (f:{Node.FACT}) WHERE f.embedding IS NULL RETURN f.id AS id, f.statement AS s "
+                         "ORDER BY f.id LIMIT $limit", limit=limit)
+        return [(r["id"], r["s"]) for r in rows]
+
+    def set_fact_embeddings(self, items: list[tuple[str, list[float]]]) -> None:
+        self._run(f"UNWIND $rows AS r MATCH (f:{Node.FACT} {{id: r.id}}) SET f.embedding = r.v",
+                  rows=[{"id": i, "v": v} for i, v in items])
+
+    def similar_facts(self, vector: list[float], limit: int = 40) -> list[tuple[Fact, float]]:
+        """Facts whose sentence is close in meaning to the vector, nearest first. Permissions are the caller's job."""
+        rows = self._run("CALL db.index.vector.queryNodes('fact_embedding', $limit, $v) "
+                         "YIELD node, score RETURN node AS n, score ORDER BY score DESC", v=vector, limit=limit)
+        return [(Fact(**_props(r["n"])), r["score"]) for r in rows]
+
     def entities_at(self, kind: str, location_id: str, token: str) -> list[Entity]:
         """Entities of a kind linked to a location whose name has `token` as a whole word."""
         rows = self._run(

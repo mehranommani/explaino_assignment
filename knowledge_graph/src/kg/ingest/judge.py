@@ -2,7 +2,7 @@
 Called in batches and only for what exact matching could not settle. The judge may only
 pick one of the offered ids; anything else counts as "no match"."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 
@@ -10,14 +10,16 @@ from kg.graph.models import Entity, Source
 from kg.llm.base import LLMProvider
 from kg.llm.structured import complete_model
 
-PROMPT_VERSION = "resolve-v3"
+PROMPT_VERSION = "resolve-v4"
 BATCH = 15
 
 ENTITY_SYSTEM = """You help maintain a knowledge base about how a company works. Each numbered MENTION is a name as written in a source, with the context it appeared in. Under it are CANDIDATES: things already in the knowledge base. Decide for each mention whether it refers to exactly one candidate.
 
 Answer with that candidate's id when it is the same real thing: spelling or language variants, abbreviations, singular and plural, a descriptive paraphrase ("the big bridge at the port" for a named bridge), a shorter or fuller form of a name, a person's first name or surname or title plus surname when the context makes the person clear (same site, same speaker), a role named by a shorter form.
 
-Answer null when no candidate is the same thing. Things that are only related are different things: a process and one of its steps; an order cut-off and a freight cut-off; two locations; two roles, even when their titles share a word (Process Manager and Warehouse Manager are different roles); two people who share a first name but not a site; a rule and the document that contains it; different order types, goods classes or tour types (for example retail orders and port orders); a person and their role. The same role at different sites is the same role. The site of a source only says where it was written, not where the mentioned thing is: a description that fits a candidate (\"the big bridge at the port\" and a candidate described as the large bridge at the port) is a match whatever the site. When unsure answer null: a wrong merge corrupts the knowledge base, a missed merge only costs a duplicate.
+Under a candidate you may see FACTS stored about it, and each mention carries the sentence it was found in. Use them: a mention and a candidate that are about the same step, rule or thing because they state the same kind of value for the same property (both give the time of a freeze, both give a cut-off for the same orders) are the same thing even when they are named differently ("Freeze rule", "tour plan freeze", "Transport plan freeze").
+
+Answer null when no candidate is the same thing. Things that are only related are different things: a process and one of its steps; an order cut-off and a freight cut-off; two locations; two roles, even when their titles share a word (Process Manager and Warehouse Manager are different roles); two people who share a first name but not a site; a rule and the document that contains it; different order types, goods classes or tour types (for example retail orders and port orders); a person and their role. The same role at different sites is the same role. The site of a source only says where it was written, not where the mentioned thing is: a description that fits a candidate (\"the big bridge at the port\" and a candidate described as the large bridge at the port) is a match whatever the site. When unsure answer null: a wrong merge corrupts the knowledge base. But a missed merge splits the facts of one thing over several names, so answer with the candidate when the facts and the sentence show that it is the same thing.
 
 Return one decision per mention: its number, the candidate id or null, and a short reason."""
 
@@ -63,6 +65,7 @@ class MentionCase:
     description: str
     context: str
     candidates: list[Entity]
+    facts: dict[str, list[str]] = field(default_factory=dict)  # candidate id -> a few statements stored about it
 
 
 def _entity_lines(i: int, case: MentionCase) -> str:
@@ -74,6 +77,8 @@ def _entity_lines(i: int, case: MentionCase) -> str:
         extra = f"; also called: {', '.join(c.aliases)}" if c.aliases else ""
         desc = f"; {c.description}" if c.description else ""
         lines.append(f"  - id: {c.id} | {c.name} (kind: {c.kind}){extra}{desc}")
+        if stored := case.facts.get(c.id):
+            lines.append("      FACTS: " + " | ".join(stored))
     return "\n".join(lines)
 
 

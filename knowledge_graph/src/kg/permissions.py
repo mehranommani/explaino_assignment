@@ -64,8 +64,12 @@ def allowed_groups(graph: Graph, role_id: str) -> frozenset[str]:
 
 
 def resolve_reader(graph: Graph, role: str, location: str | None = None) -> Reader:
-    """The role by name or alias. Unknown or ambiguous names get no access."""
-    roles = {e.id for e in graph.find_entities_by_key(name_key(role)) if kind_slug(e.kind) == Kind.ROLE}
+    """The role by name or alias. Unknown or ambiguous names get no access; a role's own name beats an alias."""
+    key = name_key(role)
+    found = [e for e in graph.find_entities_by_key(key) if kind_slug(e.kind) == Kind.ROLE]
+    if len(found) > 1:  # one role by its own name beats others that merely list the name as an alias
+        found = [e for e in found if name_key(e.name) == key] or found
+    roles = {e.id for e in found}
     if len(roles) != 1:
         return Reader(role, location)
     (role_id,) = roles

@@ -143,3 +143,12 @@ def test_no_read_path_reads_facts_without_the_filter():  # T-PERM-15
                  if p.parent.name not in ("graph", "ingest") and p.name != "permissions.py"
                  and reads.search(p.read_text(encoding="utf-8")) and "filter_facts" not in p.read_text(encoding="utf-8")]
     assert offenders == []
+
+
+def test_a_roles_own_name_beats_another_role_that_lists_it_as_an_alias(g):  # T-PERM-20
+    g.role("dispatcher", [ALL], aliases=["Transport Dispatcher"])
+    twin = g.role("Transport Dispatcher", [ALL])
+    assert resolve_reader(g, "Transport Dispatcher").role_id == twin
+    g.entities["ent:role:transport-dispatcher-2"] = Entity(id="ent:role:transport-dispatcher-2", kind="role",
+                                                           name="Transport Dispatcher")
+    assert not resolve_reader(g, "Transport Dispatcher").known  # two with the same own name: still no access

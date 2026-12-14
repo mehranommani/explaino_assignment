@@ -30,6 +30,9 @@ class ResolvedClaim:
     speaker_role_id: str | None
     authority_role_id: str | None = None  # whose authority counts: the approver of an approved document, else the speaker
     speaker_location_id: str | None = None
+    same_as: frozenset[str] = frozenset()  # facts that already say the same in other words (overlap)
+    compatible_with: frozenset[str] = frozenset()  # facts that can hold beside the claim: not a change, not a dispute
+    conflicts_with: frozenset[str] = frozenset()  # facts already judged to state the old value (relink); the overlap judge does not overrule it
 
 
 @dataclass

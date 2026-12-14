@@ -6,6 +6,7 @@ import pytest
 
 from kg.graph.ids import entity_id, fact_id
 from kg.graph.models import Entity, Fact
+from kg.ingest import policy as policy_module
 from kg.ingest.policy import Policy
 
 pytestmark = pytest.mark.integration
@@ -39,7 +40,7 @@ def world(repo, track):
     everyone = entity("group", "Everyone")
     repo.relate("Entity", ents["Crew"].id, "MEMBER_OF", "Entity", everyone.id)
     repo.relate("Entity", ents["Lead"].id, "MEMBER_OF", "Entity", everyone.id)
-    for cls in ("big rule", "local exception", "inner routine", "plain talk", "wording"):
+    for cls in ("big rule", "local exception", "inner routine", "plain talk", "wording", "detail"):
         entity("rule_class", cls)
     for via in ("decision note", "explicit statement", "approved document version"):
         rule("big rule", "changed via", via, "A1")
@@ -52,6 +53,7 @@ def world(repo, track):
     rule("inner routine", "may be changed by", P + "Keeper", "A3")
     rule("inner routine", "limited to own location", "yes", "A3")
     rule("plain talk", "may be changed by", "nobody", "A4")
+    rule("detail", "may be changed by", "nobody", "A4")  # misfiled by the model: must not be read
     rule("wording", "approved by", P + "Chief", "A6", status="superseded", valid_to=date(2026, 8, 31))
     rule("wording", "approved by", P + "Office", "A6", valid_from=date(2026, 9, 1))
     return Policy(repo), ents
@@ -110,6 +112,34 @@ def test_anybody_in_the_named_group_may_propose_and_the_approver_is_named(world)
 def test_a_confirmation_is_always_fine_and_an_unknown_class_has_no_policy(world):  # T-POL-10
     assert check(world, "Crew", "big rule", "confirms_unchanged").result == "allowed"
     assert check(world, "Chief", "no such class", "changes").result == "no_policy"
+
+
+def test_who_approves_a_kind_of_rule_may_also_state_it_and_others_still_only_propose(world):  # T-POL-16
+    here = "ent:location:zz-test-hamburg"
+    v = check(world, "Chief", "local exception", "changes", via="approved document version")
+    assert (v.result, v.principle) == ("allowed", "A2")
+    lead = check(world, "Lead", "local exception", "changes", claim_location_id=here, speaker_location_id=here)
+    assert lead.result == "needs_approval"
+    assert check(world, "Crew", "local exception", "changes").result == "not_allowed"
+    assert check(world, "Chief", "inner routine", "changes").result == "not_allowed"  # approves nothing there
+
+
+def test_a_class_that_inherits_is_judged_as_the_class_it_follows(world, monkeypatch):  # T-POL-17
+    assert check(world, "Chief", "detail", "changes").result == "not_allowed"  # its own (misfiled) policy
+    monkeypatch.setitem(policy_module.INHERITS, P + "detail", P + "big rule")
+    v = check(world, "Chief", "detail", "changes", via="approved document version")
+    assert (v.result, v.principle) == ("allowed", "A1")
+    assert check(world, "Crew", "detail", "changes").result == "not_allowed"
+    assert check(world, "Chief", "no such class", "changes").result == "no_policy"
+
+
+def test_anybody_may_file_a_change_request_and_the_approver_decides(world):  # T-POL-18
+    here = "ent:location:zz-test-hamburg"
+    v = check(world, "Keeper", "local exception", "proposes", via="change request",
+              claim_location_id=here, speaker_location_id=here)
+    assert (v.result, v.principle, v.approver) == ("allowed", "A2", P + "Chief")
+    assert check(world, "Keeper", "local exception", "proposes", via="explicit statement").result == "not_allowed"
+    assert check(world, "Keeper", "plain talk", "proposes", via="change request").result == "not_allowed"  # no approver
 
 
 def test_a_later_governance_source_changes_the_answer_from_its_date_only(world):  # T-LBL-05, T-NEW-04

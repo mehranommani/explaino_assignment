@@ -116,3 +116,12 @@ def test_image_source_skips_passage_check_and_caps_confidence():  # T-GATE-10
     claims, _, _, dropped = run([claim(passage="top left: a box saying freeze 17:30", confidence=0.95)],
                                 gate=Gate(img, has_images=True))
     assert dropped == [] and claims[0].confidence == IMAGE_CONFIDENCE_CAP
+
+
+def test_a_relation_may_cite_the_section_heading_it_sits_under():  # T-GATE-16
+    src = Source(id="DOC-H", kind="process_document", content="4 The operating day\n\n4.1 Fixed points of the cycle\n\n13:00 call")
+    under = dict(from_name="Call", from_kind="step", relation="PART_OF", to_name="Operating day", to_kind="process", order=None)
+    ok = ExtractedRelation(**under, passage="Section: 4 The operating day > 4.1 Fixed points of the cycle")
+    fake = ExtractedRelation(**under, passage="Section: 4 The operating day > 9.9 A heading nobody wrote")
+    _, _, relations, dropped = run([], relations=[ok, fake], gate=Gate(src))
+    assert len(relations) == 1 and [d.type for d in dropped] == ["unverified"]

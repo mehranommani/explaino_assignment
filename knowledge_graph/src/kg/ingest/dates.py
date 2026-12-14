@@ -6,10 +6,12 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from kg.graph.models import Source
+from kg.ingest.names import name_key
 from kg.ingest.schemas import Claim
 
 _DATE = re.compile(r"^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$")
 FUTURE_OK = {"changes", "ends", "approves", "proposes"}  # a decision may name a day after it is recorded
+# A rule stated "from 4 May" in an interview of 21 April starts then; only a practice cannot start in the future.
 
 
 @dataclass(frozen=True)
@@ -36,8 +38,9 @@ def parse_stated(text: str | None) -> tuple[date | None, str]:
 def resolve_dates(claim: Claim, source: Source) -> Dates:
     """valid_from: a day named in a decision > the source's effective date > a date the statement names."""
     stated, precision = parse_stated(claim.proposed_valid_from)
-    if stated and source.date and stated > source.date and claim.change_type not in FUTURE_OK:
-        stated, precision = None, "unknown"  # "since" lies in the future: the model got it wrong
+    future_ok = claim.change_type in FUTURE_OK or (claim.kind == "rule" and claim.change_type == "states")
+    if stated and source.date and stated > source.date and not future_ok:
+        stated, precision = None, "unknown"  # a practice "since" a day that has not come: the model got it wrong
     if stated and claim.decision_refs and precision == "day":
         return Dates(stated, "day", claim.date_phrase, None, True)
     if source.effective_from:
@@ -45,6 +48,27 @@ def resolve_dates(claim: Claim, source: Source) -> Dates:
     if stated:
         return Dates(stated, precision, claim.date_phrase, None, False)
     return Dates(None, "unknown", claim.date_phrase, source.date, False)
+
+
+def share_start_days(claims: list[Claim], source: Source) -> list[Claim]:
+    """A rule stated without a day, or with "now" (the source's own day), takes the day another claim of the same
+    source names for the same attribute and value: one decision, said twice, starts once (the entities may be
+    named differently)."""
+    named: dict[tuple[str, str], Claim] = {}
+    for c in claims:
+        day, precision = parse_stated(c.proposed_valid_from)
+        if day and precision == "day" and source.date and day > source.date:
+            named.setdefault((name_key(c.attribute), name_key(c.value)), c)
+    now = source.date.isoformat() if source.date else None
+    out = []
+    for c in claims:
+        donor = named.get((name_key(c.attribute), name_key(c.value)))
+        undated = not c.proposed_valid_from or c.proposed_valid_from == now
+        if donor and donor is not c and c.kind == "rule" and undated and c.change_type in ("states", "changes"):
+            c = c.model_copy(update={"proposed_valid_from": donor.proposed_valid_from,
+                                     "decision_refs": c.decision_refs or donor.decision_refs})
+        out.append(c)
+    return out
 
 
 def day_before(day: date) -> date:

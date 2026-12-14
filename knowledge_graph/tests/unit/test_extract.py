@@ -3,7 +3,7 @@ from datetime import date
 from kg.graph.models import Source
 from kg.ingest.chunk import Chunk, chunk_source
 from kg.ingest.extract import extract_source
-from kg.ingest.prompts import PROMPT_VERSION, SYSTEM, build_messages
+from kg.ingest.prompts import PROMPT_VERSION, SYSTEM, TALK, build_messages
 from kg.ingest.schemas import KnownEntity
 from kg.llm.fake import FakeProvider
 from tests.helpers import claim
@@ -36,12 +36,16 @@ def test_one_section_gives_four_atomic_claims():  # T-ATOM-01
     assert out.claims[2].depends_on == ["Tour plan: freeze time"] and out.dropped == []
 
 
-def test_system_prompt_is_identical_for_every_call_and_versioned():
+def test_system_prompt_is_fixed_per_source_kind_and_versioned():
+    talk = Source(id="INT-9", kind="interview_transcript")
     a = build_messages(DOC, Chunk(0, "one", 0, 3, context="A"), [KnownEntity("X", "step")])
-    b = build_messages(Source(id="INT-9", kind="interview_transcript"), Chunk(1, "two", 0, 3, speaker="Max"))
+    b = build_messages(DOC, Chunk(1, "two", 0, 3))
+    c = build_messages(talk, Chunk(1, "two", 0, 3, speaker="Max"))
+    d = build_messages(Source(id="MAIL-1", kind="email"), Chunk(0, "three", 0, 5))
     assert a[0] == b[0] == {"role": "system", "content": SYSTEM}
+    assert c[0] == d[0] == {"role": "system", "content": SYSTEM + TALK}
     assert "ALLOWED KINDS" in a[1]["content"] and "- condition:" in a[1]["content"]
-    assert PROMPT_VERSION == "extract-v5" and "{" not in SYSTEM.split("## Claims")[0]
+    assert PROMPT_VERSION == "extract-v6" and "{" not in SYSTEM.split("## Claims")[0]
 
 
 def test_user_message_carries_metadata_context_and_known_entities():
@@ -78,3 +82,42 @@ def test_empty_chunks_cost_no_call_and_image_chunks_do():
     assert fake.calls == 0
     extract_source(fake, Source(id="I", kind="image"), [Chunk(0, "", 0, 0)], images=[object()])
     assert fake.calls == 1
+
+
+ROWS = [f"At {h:02d}:00 the team does the step number {h} of the operating day and records it." for h in range(8, 20)]
+TABLE = Source(id="DOC-T", kind="process_document", date=date(2026, 1, 15), author="Ann Author",
+               role="Process Manager", location="company-wide", content="# 4.1 Fixed points\n\n" + "\n".join(ROWS))
+
+
+def dense_model(limit):
+    """Answers a claim per row it is given, but cannot hold more than `limit` rows in one answer."""
+    import re
+
+    from kg.llm.base import LLMTruncated
+
+    def model(task, messages, schema):
+        rows = re.findall(r"^At \d\d:00 .*$", messages[-1]["content"], re.M)
+        if len(rows) > limit:
+            raise LLMTruncated("cut off")
+        return reply(*[claim(subject_name=f"Step {r[3:5]}", subject_kind="step", attribute="time", value=r[3:8],
+                             passage=r) for r in rows])
+
+    return model
+
+
+def test_a_chunk_too_dense_for_one_answer_is_extracted_in_halves_and_merged():  # T-GATE-15
+    llm = FakeProvider(json_reply=dense_model(limit=7))
+    out = extract_source(llm, TABLE, chunk_source(TABLE))
+    assert [c.value for c in out.claims] == [f"{h:02d}:00" for h in range(8, 20)] and out.dropped == []
+    assert llm.calls == 3  # the whole chunk, then each half
+
+
+def test_halves_that_are_still_too_dense_are_cut_again_and_a_chunk_that_cannot_be_cut_fails():  # T-GATE-15
+    import pytest
+
+    from kg.llm.base import LLMTruncated
+
+    out = extract_source(FakeProvider(json_reply=dense_model(limit=3)), TABLE, chunk_source(TABLE))
+    assert len(out.claims) == 12
+    with pytest.raises(LLMTruncated):
+        extract_source(FakeProvider(json_reply=dense_model(limit=0)), TABLE, chunk_source(TABLE))

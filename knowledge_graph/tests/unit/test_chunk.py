@@ -106,3 +106,42 @@ def test_unknown_kind_falls_back_to_paragraph_chunks_and_email_is_covered():
 
 def test_image_source_is_one_empty_chunk():
     assert len(chunk_source(Source(id="I", kind="image"))) == 1
+
+
+def parts_of(text, start=10):
+    from kg.ingest.chunk import Chunk, halves
+
+    chunk = Chunk(3, text, start, start + len(text), context="4 Times", speaker=None)
+    return chunk, halves(chunk)
+
+
+ROWS = [f"At {h:02d}:00 the team does the step number {h} of the operating day." for h in range(8, 20)]
+
+
+def test_a_dense_chunk_is_cut_at_a_blank_line_near_the_middle_with_exact_offsets():  # T-GATE-15
+    text = "\n\n".join(ROWS)
+    chunk, (a, b) = parts_of(text)
+    assert a.text.count("step number") == b.text.count("step number") == 6
+    for part in (a, b):
+        assert text[part.start - chunk.start:part.end - chunk.start] == part.text
+        assert (part.index, part.context) == (3, "4 Times")
+    assert a.end <= b.start
+
+
+def test_a_chunk_without_blank_lines_is_cut_at_a_line_break_then_at_a_sentence_end():  # T-GATE-15
+    for sep in ("\n", " "):
+        text = sep.join(ROWS)
+        chunk, parts = parts_of(text)
+        assert len(parts) == 2 and all(text[p.start - chunk.start:p.end - chunk.start] == p.text for p in parts)
+        assert "".join("".join(p.text.split()) for p in parts) == "".join(text.split())
+
+
+def test_a_short_chunk_or_one_without_a_place_to_cut_is_not_cut():  # T-GATE-15
+    assert parts_of("short text\n\nmore")[1] == []
+    assert parts_of("word " * 200)[1] == []
+
+
+def test_an_image_gets_one_chunk_whatever_its_source_type_is_called():
+    sketch = Source(id="SKETCH-X", kind="process_sketch", content="")
+    assert chunk_source(sketch) == []
+    assert len(chunk_source(sketch, has_images=True)) == 1

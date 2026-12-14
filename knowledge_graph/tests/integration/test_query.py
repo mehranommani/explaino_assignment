@@ -52,6 +52,12 @@ class Model:
         return {"answerable": bool(facts), "answer": " ".join(f"{s} [{r}]" for r, s in facts)}
 
 
+@pytest.fixture(autouse=True)
+def no_retrieval_by_meaning(monkeypatch):
+    """These tests check what names, permission, time and scope do; meaning is tried on the real sources."""
+    monkeypatch.setattr("kg.query.retrieve.SEMANTIC_MIN", 1.1)
+
+
 @pytest.fixture
 def ask(world, repo):
     model = Model()

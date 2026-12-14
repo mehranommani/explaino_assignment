@@ -80,3 +80,32 @@ def test_alias_hygiene():
     assert good_alias("freeze", "step") and good_alias("Segun", "person")
     assert not good_alias("my hall", "role") and not good_alias("we in the warehouse", "location")
     assert not good_alias("dispatcher", "person") and good_alias("dispatcher", "role")
+
+
+def test_the_judge_sees_the_facts_stored_about_each_candidate():  # T-RES-17
+    seen = []
+
+    def fake(task, messages, schema):
+        seen.append(messages[-1]["content"])
+        return {"decisions": [{"mention": 0, "match": "ent:x:1", "reason": "r"}]}
+
+    case = MentionCase("Freeze rule", "thing", "", "The rule today is 17:30", [entity(1, "tour plan freeze")],
+                       {"ent:x:1": ["The plan is frozen at 17:30.", "Changes need sign-off."]})
+    assert judge_entities(FakeProvider(fake), [case]) == ["ent:x:1"]
+    assert "FACTS: The plan is frozen at 17:30. | Changes need sign-off." in seen[0]
+
+
+def test_an_alias_never_takes_the_own_name_of_another_entity():  # T-RES-18
+    from kg.ingest.resolve import Resolver
+
+    roles = [Entity(id="ent:role:1", kind="role", name="Transport Dispatcher"),
+             Entity(id="ent:role:2", kind="role", name="dispatcher", aliases=["dispatch office"])]
+
+    class Repo:
+        def find_entities_by_key(self, key):
+            return [e for e in roles if key in e.keys]
+
+    r = Resolver(Repo(), None, embed_fn=lambda texts: [[0.0] for _ in texts], kinds=object())
+    assert r._is_name_of_other("Transport Dispatcher", "role", "ent:role:2")
+    assert not r._is_name_of_other("Transport Dispatcher", "role", "ent:role:1")  # its own name
+    assert not r._is_name_of_other("dispatch office", "role", "ent:role:1")  # only an alias elsewhere

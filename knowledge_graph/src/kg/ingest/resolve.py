@@ -36,6 +36,7 @@ from kg.llm.embeddings import embed
 
 VECTOR_MIN = 0.55  # cosine; below this a candidate is noise and the judge is not asked
 CANDIDATES = 5
+FACTS_SHOWN = 3
 _FIRST_PERSON = re.compile(r"\b(my|our|we|i|me|us|your|you)\b", re.IGNORECASE)
 
 
@@ -109,13 +110,18 @@ class Resolver:
                 out[m.ref] = self._create(m, source, vectors[m.ref])
         if pending:
             ctx = source_context(source)
-            cases = [MentionCase(m.name, m.kind, m.description, f"{ctx}; {m.context}".strip("; "), c)
-                     for m, c in pending]
+            cases = [MentionCase(m.name, m.kind, m.description, f"{ctx}; {m.context}".strip("; "), c,
+                                 {e.id: self._facts_of(e) for e in c}) for m, c in pending]
             for (m, candidates), answer in zip(pending, judge_entities(self.llm, cases)):
                 match = next((c for c in candidates if c.id == answer), None)
                 out[m.ref] = (self._merge(match, m, source, vectors[m.ref]) if match
                               else self._create(m, source, vectors[m.ref]))
         return out
+
+    def _facts_of(self, entity: Entity) -> list[str]:
+        """A few statements stored about a candidate, so the judge can see what it is about."""
+        facts = sorted(self.repo.facts_about_subject(entity.id), key=lambda f: f.status != "valid")
+        return [" ".join(f.statement.split())[:150] for f in facts[:FACTS_SHOWN]]
 
     def one(self, mention: Mention, source: Source) -> Entity:
         return self.resolve([mention], source)[mention.ref]
@@ -171,12 +177,20 @@ class Resolver:
         kind, proposed = self.kinds.normalise(m.kind)
         entity = Entity(
             id=entity_id(kind, name), kind=kind, proposed_kind=proposed, name=name,
-            aliases=[a for a in dict.fromkeys(m.aliases) if name_key(a) != m.key and good_alias(a, m.kind)],
+            aliases=[a for a in dict.fromkeys(m.aliases)
+                     if name_key(a) != m.key and good_alias(a, m.kind) and not self._is_name_of_other(a, m.kind, None)],
             description=m.description, created_at=self.today(), created_by_source=source.id,
             changed_at=self.today(), changed_by_source=source.id, embedding=vector)
         self.repo.upsert_entity(entity)
         self.created.append(entity.id)
         return entity
+
+    def _is_name_of_other(self, alias: str, kind: str, own_id: str | None) -> bool:
+        """An alias must not take the own name of another entity of the same sort: two roles that both answer
+        to "Transport Dispatcher" would leave a reader of that role without access."""
+        key = name_key(alias)
+        return any(e.id != own_id and name_key(e.name) == key and compatible(e.kind, kind)
+                   for e in self.repo.find_entities_by_key(key))
 
     def _merge(self, entity: Entity, m: Mention, source: Source, vector: list[float]) -> Entity:
         aliases = list(entity.aliases)
@@ -189,7 +203,7 @@ class Resolver:
         for n in [m.name, *m.aliases]:
             first_name_only = person and "-" not in name_key(n) and "-" in name_key(name)
             if (name_key(n) not in known and name_key(n) != name_key(name) and not first_name_only
-                    and good_alias(n, entity.kind)):
+                    and good_alias(n, entity.kind) and not self._is_name_of_other(n, entity.kind, entity.id)):
                 aliases.append(" ".join(n.split()))  # a bare first name is ambiguous: never an alias
                 known.add(name_key(n))
         description = entity.description or m.description
