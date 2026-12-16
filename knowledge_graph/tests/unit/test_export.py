@@ -153,7 +153,7 @@ def test_edge_properties_are_data_only_and_name_only_visible_sources(ex):
     assert by_type[("CONFLICTS_WITH", "f-open")] == {}  # the reason names SRC-S
     assert by_type[(("MEMBER_OF"), PLANNER)] == {} and by_type[("MEMBER_OF", DRIVER)] == {"source_id": "SRC-A"}
     assert by_type[("REPLACES", "f-open")] == {"valid_from": date(2026, 5, 4)} and by_type[("PART_OF", SECRET)] == {"order": 2}
-    assert "passage" not in by_type[("STATED_IN", "f-mixed")]
+    assert not {"passage", "passages"} & set(by_type[("STATED_IN", "f-mixed")])
 
 
 def test_an_entity_made_by_a_hidden_source_keeps_its_name_but_not_its_description_or_origin(ex):

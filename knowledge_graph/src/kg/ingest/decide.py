@@ -14,7 +14,6 @@ from kg.graph.vocabulary import FactStatus, Rel
 from kg.ingest.dates import Dates, day_before, resolve_dates
 from kg.ingest.policy import Verdict, via_of
 from kg.ingest.resolve_source import ResolvedClaim
-from kg.ingest.schemas import LOCATION_EXCEPTION
 
 Authority = Callable[..., Verdict]  # (role_id, rule_class, change_type, on_date, via=, claim_location_id=, speaker_location_id=)
 
@@ -35,6 +34,7 @@ class Closing:
     fact_id: str
     valid_to: date
     status: FactStatus
+    old: Fact | None = field(default=None, compare=False)  # the fact as it was, for the report
 
 
 @dataclass(frozen=True)
@@ -55,6 +55,7 @@ class Decision:
     links: list[Link] = field(default_factory=list)
     based_on: list[str] = field(default_factory=list)  # decision / change request refs
     verdict: Verdict | None = None
+    against: Fact | None = None  # the fact in force that a dispute or a proposal is set against
 
     @property
     def fact(self) -> Fact | None:
@@ -131,14 +132,14 @@ def _pending(x: _Ctx, target: Fact | None, exception: bool) -> Decision:
     f = x.fact("rule", FactStatus.PROPOSED, x.why(f"proposal; {v.approver or 'an approver'} must approve it; has no effect until then"),
                approval_required_from=v.approver, approval_state="pending", approval_ref=refs[0] if refs else None)
     links = [Link(f.id, Rel.EXCEPTION_TO, target.id)] if target and exception else []
-    return x.decision(Action.PENDING, f.authority, facts=[f], links=links)
+    return x.decision(Action.PENDING, f.authority, facts=[f], links=links, against=target)
 
 
 def _disputed(x: _Ctx, target: Fact | None) -> Decision:
     v = x.verdict
     f = x.fact("rule", FactStatus.DISPUTED, x.why(f"{x.who} has no authority to decide this ({v.reason}); the valid rule stays"))
     links = [Link(f.id, Rel.CONFLICTS_WITH, target.id)] if target else []
-    return x.decision(Action.DISPUTED, f.authority, facts=[f], links=links)
+    return x.decision(Action.DISPUTED, f.authority, facts=[f], links=links, against=target)
 
 
 def _change(x: _Ctx, target: Fact, exception: bool) -> Decision:
@@ -155,7 +156,7 @@ def _change(x: _Ctx, target: Fact, exception: bool) -> Decision:
     f = x.fact("rule", FactStatus.VALID, x.why())
     return x.decision(Action.SUPERSEDED, f.authority, facts=[f],
                       closes=[Closing(target.id, max(day_before(x.boundary), target.valid_from or day_before(x.boundary)),
-                                      FactStatus.SUPERSEDED)],
+                                      FactStatus.SUPERSEDED, target)],
                       links=[Link(f.id, Rel.REPLACES, target.id)])
 
 
@@ -196,7 +197,7 @@ def _rule(x: _Ctx, point: list[Fact]) -> Decision:
     base = None if cur else (wider[-1] if wider else None)
     if cur and _same_value(cur, x.rc):
         return _confirm(x, cur)
-    if base and _same_value(base, x.rc) and x.c.rule_class != LOCATION_EXCEPTION:
+    if base and _same_value(base, x.rc):  # the value that applies there already: a repeat, whatever class it got
         return _confirm(x, base, f"restates the rule that applies everywhere ({base.scope}); {x.source.id} added as a source")
     target = cur or base
     if target and (x.c.list_item or target.origin_source == x.source.id):
@@ -232,7 +233,7 @@ def _end(x: _Ctx, existing: list[Fact]) -> Decision | None:
         return None
     valid_to = day_before(x.boundary)
     return x.decision(Action.ENDED, x.why("ended by someone who may decide this"),
-                      closes=[Closing(f.id, max(valid_to, f.valid_from or valid_to), FactStatus.ENDED) for f in targets])
+                      closes=[Closing(f.id, max(valid_to, f.valid_from or valid_to), FactStatus.ENDED, f) for f in targets])
 
 
 def _approve(x: _Ctx, existing: list[Fact], proposed: Sequence[Fact]) -> Decision | None:
@@ -251,7 +252,7 @@ def _approve(x: _Ctx, existing: list[Fact], proposed: Sequence[Fact]) -> Decisio
             authority=x.why(f"approved by {x.who}; the proposal {p.approval_ref} is now valid"))))
         if cur:
             closes.append(Closing(cur.id, max(day_before(x.boundary), cur.valid_from or day_before(x.boundary)),
-                                  FactStatus.SUPERSEDED))
+                                  FactStatus.SUPERSEDED, cur))
             links.append(Link(p.id, Rel.REPLACES, cur.id))
     return x.decision(Action.SUPERSEDED if closes else Action.ADDED, facts[0].authority, facts=facts, closes=closes, links=links)
 

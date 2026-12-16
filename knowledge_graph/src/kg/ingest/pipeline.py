@@ -19,10 +19,9 @@ from kg.ingest.kinds import Kinds
 from kg.ingest.overlap import mark_overlap
 from kg.ingest.parse import ParsedSource
 from kg.ingest.policy import (
-    CHANGED_BY,
     GOVERNANCE,
     Policy,
-    is_policy_claim,
+    about_rule_class,
     policy_facts,
     states_governance,
 )
@@ -30,7 +29,7 @@ from kg.ingest.relink import link_changes
 from kg.ingest.report import IngestReport, build_report
 from kg.ingest.resolve import Resolver
 from kg.ingest.resolve_source import ResolvedClaim, resolve_extraction
-from kg.ingest.schemas import DroppedStatement, ExtractionResult
+from kg.ingest.schemas import COMPANY_WIDE_RULE, LOCATION_EXCEPTION, DroppedStatement, ExtractionResult
 from kg.ingest.store import store_source
 from kg.ingest.write import link_dependencies, write_decision
 from kg.llm.base import LLMProvider
@@ -71,18 +70,24 @@ class Ingestor:
         resolver = Resolver(self.repo, self.llm, today=self.today, **({"embed_fn": self.embed_fn} if self.embed_fn else {}))
         resolved = resolve_extraction(resolver, source, extraction)
         audience = [resolver.audience(name, source) for name in source.visible_to]
-        governance = policy_facts(resolver, resolved.claims, source, today)
-        used = {id(rc) for rc, _ in governance}
+        stated = policy_facts(resolver, resolved.claims, source, today, warnings)
+        governance = stated.facts
         dropped = list(extraction.dropped)
         claims = []
         for rc in resolved.claims:
-            if id(rc) in used:
+            if id(rc) in stated.used:
                 continue
-            if rc.claim.rule_class == GOVERNANCE:  # a governance statement that is no usable policy
+            if rc.claim.rule_class == GOVERNANCE and not about_rule_class(rc):
+                # Who decides one specific thing ("only X puts a customer into P1") is a rule about that thing,
+                # decided like any other rule; only statements about a kind of rule are policy.
+                rc.claim = rc.claim.model_copy(update={"rule_class": LOCATION_EXCEPTION if rc.location_id
+                                                       else COMPANY_WIDE_RULE})
+                claims.append(rc)
+            elif rc.claim.rule_class == GOVERNANCE:  # a statement about a kind of rule that is no usable policy
                 if not states_governance(source, rc):
                     why = "governance is read from approved documents and decision notes only"
-                elif is_policy_claim(rc) == CHANGED_BY:
-                    why = "the same source lists this role as proposer too: only the right to propose is kept"
+                elif id(rc) in stated.refused:
+                    why = stated.refused[id(rc)]
                 else:
                     why = "not a usable governance statement: the value does not fit the attribute"
                 dropped.append(DroppedStatement(statement=rc.claim.statement, type="governance", reason=why,
@@ -112,7 +117,22 @@ class Ingestor:
             link_dependencies(tx, decisions)
             affected = self._affected(tx, decisions)
         embed_missing_facts(self.repo, resolver.embed_fn)
-        return build_report(source.id, decisions, affected, dropped, warnings)
+        report = build_report(source.id, decisions, affected, dropped, warnings, self._name_of(), self.repo.get_fact)
+        report.coverage = extraction.coverage.as_dict()
+        if extraction.coverage.missing:
+            report.warnings.append(f"{len(extraction.coverage.missing)} sentences were not accounted for by the "
+                                   "model, even when asked again: see coverage.missing")
+        return report
+
+    def _name_of(self) -> Callable[[str], str]:
+        names: dict[str, str] = {}
+
+        def name_of(entity_id: str) -> str:
+            if entity_id not in names:
+                entity = self.repo.get_entity(entity_id)
+                names[entity_id] = entity.name if entity else entity_id
+            return names[entity_id]
+        return name_of
 
     def _warnings(self, source, earlier) -> list[str]:
         out = []

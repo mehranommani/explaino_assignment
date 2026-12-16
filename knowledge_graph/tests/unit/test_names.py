@@ -1,6 +1,6 @@
 
 from kg.graph.models import Entity
-from kg.ingest.judge import MentionCase, judge_attributes, judge_entities
+from kg.ingest.judge import JudgeAnswer, MentionCase, Verdict, judge_attributes, judge_entities
 from kg.ingest.names import (
     attribute_tokens,
     compatible,
@@ -61,9 +61,19 @@ def entity(i, name):
 def test_judge_only_accepts_offered_ids_and_missing_decisions_mean_no():
     cases = [MentionCase("a", "x", "", "c", [entity(1, "A")]), MentionCase("b", "x", "", "c", [entity(2, "B")]),
              MentionCase("c", "x", "", "c", [entity(3, "C")])]
-    reply = {"decisions": [{"mention": 0, "match": "ent:x:1", "reason": ""},
-                           {"mention": 1, "match": "ent:x:999", "reason": "made up"}]}
-    assert judge_entities(FakeProvider(json_reply=reply), cases) == ["ent:x:1", None, None]
+    reply = {"decisions": [{"mention": 0, "reason": "", "relation": "same", "match": "ent:x:1"},
+                           {"mention": 1, "reason": "made up", "relation": "same", "match": "ent:x:999"}]}
+    assert judge_entities(FakeProvider(json_reply=reply), cases) == [JudgeAnswer("ent:x:1", Verdict.SAME), None, None]
+
+
+def test_judge_answers_instance_of_and_different_drops_any_id():
+    cases = [MentionCase("Exception X-1", "thing", "", "c", [entity(1, "location exception")]),
+             MentionCase("b", "x", "", "c", [entity(2, "B")])]
+    reply = {"decisions": [{"mention": 0, "reason": "one exception of the class", "relation": "instance_of",
+                            "match": "ent:x:1"},
+                           {"mention": 1, "reason": "unrelated", "relation": "different", "match": "ent:x:2"}]}
+    assert judge_entities(FakeProvider(json_reply=reply), cases) == [JudgeAnswer("ent:x:1", Verdict.INSTANCE_OF),
+                                                                      None]
 
 
 def test_judge_batches_large_inputs():
@@ -87,11 +97,11 @@ def test_the_judge_sees_the_facts_stored_about_each_candidate():
 
     def fake(task, messages, schema):
         seen.append(messages[-1]["content"])
-        return {"decisions": [{"mention": 0, "match": "ent:x:1", "reason": "r"}]}
+        return {"decisions": [{"mention": 0, "reason": "r", "relation": "same", "match": "ent:x:1"}]}
 
     case = MentionCase("Freeze rule", "thing", "", "The rule today is 17:30", [entity(1, "tour plan freeze")],
                        {"ent:x:1": ["The plan is frozen at 17:30.", "Changes need sign-off."]})
-    assert judge_entities(FakeProvider(fake), [case]) == ["ent:x:1"]
+    assert judge_entities(FakeProvider(fake), [case]) == [JudgeAnswer("ent:x:1", Verdict.SAME)]
     assert "FACTS: The plan is frozen at 17:30. | Changes need sign-off." in seen[0]
 
 

@@ -93,20 +93,40 @@ def chunk_paragraphs(content: str) -> list[Chunk]:
     return _number(_chunks(content, _pack(content, 0, len(content))))
 
 
+_SENTENCE_END = re.compile(r"[.!?]\s+\S")
+
+
+def _numbered_heading(line: str, next_line: str) -> tuple[int, str] | None:
+    """A short numbered line that is not a sentence: no sentence end inside or at the end, and the
+    next line does not carry on its sentence (a wrapped numbered list item is not a heading)."""
+    n = _NUM_HEADING.match(line)
+    if (not n or n[2].rstrip().endswith((".", ":", ";", ",")) or len(n[2].split()) > 10
+            or _SENTENCE_END.search(n[2]) or next_line[:1].islower()):
+        return None
+    return n[1].count(".") + 1, f"{n[1]} {n[2]}"
+
+
+def _headings(content: str) -> list[tuple[int, int, int, str]]:
+    """(line start, line end, depth, title). Markdown headings when the source has them (a PDF gets
+    them from its font sizes); the numbered pattern only for plain text without any."""
+    lines = list(_lines(content))
+    marked = [(s, e, len(m[1]), m[2]) for s, e, line in lines if (m := _MD_HEADING.match(line))]
+    if marked:
+        return marked
+    out = []
+    for i, (s, e, line) in enumerate(lines):
+        found = _numbered_heading(line, lines[i + 1][2].lstrip() if i + 1 < len(lines) else "")
+        if found:
+            out.append((s, e, *found))
+    return out
+
+
 def chunk_sections(content: str) -> list[Chunk]:
     """One chunk per section body, with the heading path as context."""
     stack: list[tuple[int, str]] = []
     sections: list[tuple[str, int, int]] = []
     current_path, body_start = "", 0
-    for s, e, line in _lines(content):
-        m = _MD_HEADING.match(line)
-        depth, title = (len(m[1]), m[2]) if m else (None, None)
-        if not m:
-            n = _NUM_HEADING.match(line)
-            if n and not n[2].rstrip().endswith((".", ":", ";", ",")) and len(n[2].split()) <= 10:
-                depth, title = n[1].count(".") + 1, f"{n[1]} {n[2]}"
-        if depth is None:
-            continue
+    for s, e, depth, title in _headings(content):
         sections.append((current_path, body_start, s))
         while stack and stack[-1][0] >= depth:
             stack.pop()

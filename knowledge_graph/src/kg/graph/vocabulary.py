@@ -27,6 +27,7 @@ class Rel(StrEnum):
     OWNED_BY = "OWNED_BY"
     HAS_ROLE = "HAS_ROLE"
     MEMBER_OF = "MEMBER_OF"
+    INSTANCE_OF = "INSTANCE_OF"  # a specific case of a general thing (an exception of "location exception")
     VISIBLE_TO = "VISIBLE_TO"
 
 

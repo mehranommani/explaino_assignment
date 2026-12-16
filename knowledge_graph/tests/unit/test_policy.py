@@ -75,9 +75,16 @@ def test_only_claims_about_a_kind_of_rule_become_policy_facts():
     prose = rc()
     prose.claim = prose.claim.model_copy(update={"subject_kind": "thing"})
     assert policy_fact(prose, DOC, TODAY) is None
+    prose_value = rc()
+    prose_value.claim = prose_value.claim.model_copy(update={"value": "whoever is on duty (usually)"})
+    assert policy_fact(prose_value, DOC, TODAY) is None
+
+
+def test_a_way_given_as_the_role_is_a_way():
     mechanism = rc()
     mechanism.claim = mechanism.claim.model_copy(update={"value": "explicit statement"})
-    assert policy_fact(mechanism, DOC, TODAY) is None
+    f = policy_fact(mechanism, DOC, TODAY)
+    assert (f.attribute, f.value) == ("changed via", "explicit statement")
 
 
 def test_a_role_listed_as_proposer_and_changer_keeps_only_the_weaker_right():
@@ -85,3 +92,37 @@ def test_a_role_listed_as_proposer_and_changer_keeps_only_the_weaker_right():
              ("c", "may be proposed by", "lead"), ("c", "may be proposed by", "Crew"),
              ("d", "may be changed by", "Lead")]
     assert least_privilege(items) == {("c", "may be changed by", "Lead")}
+
+
+def _with(**update):
+    claim = rc()
+    claim.claim = claim.claim.model_copy(update=update)
+    return claim
+
+
+def test_a_way_of_changing_comes_from_the_fixed_list_however_it_is_worded():
+    from kg.ingest.policy import policy_point
+    worded = _with(value="a written decision note with the number format LOG-YYYY-NNN", change_way="decision note")
+    worded.attribute = "changed via"
+    assert policy_point(worded) == ("changed via", "decision note")
+    own_words = _with(value="a written decision note with the number format LOG-YYYY-NNN")
+    own_words.attribute = "changed via"
+    assert policy_point(own_words) == ("changed via", "decision note")  # the words of exactly one way of the list
+    unclear = _with(value="whatever the team agrees on")
+    unclear.attribute = "changed via"
+    assert policy_point(unclear) is None
+
+
+def test_a_value_names_a_way_only_if_it_holds_all_words_of_exactly_one():
+    from kg.ingest.policy import way_in
+    assert way_in("a new approved version of a process document") == "approved document version"
+    assert way_in("Change Request") == "change request" and way_in("a decision") is None
+    assert way_in("an explicit statement or a decision note") is None  # two ways: not one
+
+
+def test_a_way_written_exactly_as_a_role_value_becomes_a_way_and_a_role_stays_a_role():
+    from kg.ingest.policy import policy_point
+    as_role = _with(value="decision note", change_way="decision note")
+    assert policy_point(as_role) == ("changed via", "decision note")
+    role = _with(value="Head of Logistics", change_way="decision note")  # settled against the graph later
+    assert policy_point(role) == ("may be changed by", "Head of Logistics")

@@ -28,9 +28,9 @@ def _scope_links(repo: GraphRepository, f: Fact, rc: ResolvedClaim) -> None:
 
 def _stated_in(repo: GraphRepository, fact_id: str, rc: ResolvedClaim, source: Source, today: date) -> None:
     c = rc.claim
-    repo.relate(Node.FACT, fact_id, Rel.STATED_IN, Node.SOURCE, source.id, passage=c.passage,
-                stated_by_person=c.speaker_person, stated_by_role=c.speaker_role, confidence=c.confidence,
-                recorded_on=today)
+    repo.add_statement(fact_id, source.id, c.passage,
+                       stated_by_person=c.speaker_person, stated_by_role=c.speaker_role, confidence=c.confidence,
+                       recorded_on=today)
 
 
 def _based_on(repo: GraphRepository, fact_id: str, ref: str, source: Source, today: date) -> None:

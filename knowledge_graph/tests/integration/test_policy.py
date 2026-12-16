@@ -158,3 +158,70 @@ def test_a_proposed_policy_fact_has_no_effect_yet(world, repo, track):
     repo.relate("Fact", fid, "ABOUT", "Entity", subject.id)
     track(fid)
     assert check(world, "Crew", "big rule", "changes").result == "not_allowed"
+
+
+def test_policy_values_never_create_a_role_and_an_unknown_one_is_reported(repo, track, monkeypatch):
+    from kg.graph.models import Source
+    from kg.ingest import resolve as resolve_module
+    from kg.ingest.resolve import Resolver
+    from kg.ingest.resolve_source import ResolvedClaim
+    from kg.llm.fake import FakeProvider
+    from tests.helpers import gated
+
+    monkeypatch.setattr(resolve_module, "judge_entities", lambda llm, cases: [None] * len(cases))
+    chief = Entity(id=entity_id("role", P + "Chief"), kind="role", name=P + "Chief")
+    cls = Entity(id=entity_id("rule_class", P + "big rule"), kind="rule_class", name=P + "big rule")
+    for e in (chief, cls):
+        repo.upsert_entity(e)
+        track(e.id)
+    doc = Source(id="ZZ-TEST-GOV", kind="process_document", status="approved", date=D)
+
+    def claim(value, **kw):
+        return ResolvedClaim(claim=gated(rule_class="governance policy", subject_kind="rule_class",
+                                         subject_name=cls.name, attribute="may be changed by", value=value, **kw),
+                             subject_id=cls.id, attribute="may be changed by", location_id=None, condition_ids=[],
+                             scope_key="company-wide", scope="company-wide", speaker_person_id=None, speaker_role_id=None)
+
+    warnings: list[str] = []
+    facts = policy_module.policy_facts(
+        Resolver(repo, FakeProvider()), [claim(P + "Chief"), claim(P + "own decision"),
+                                         claim("new approved version of a document",
+                                               change_way="approved document version")], doc, D, warnings)
+    assert sorted((f.attribute, f.value) for _, f in facts.facts) == [
+        ("changed via", "approved document version"), ("may be changed by", P + "Chief"),
+        ("may be changed by", P + "own decision")]
+    assert repo.find_entities_by_key("zz-test-own-decision") == []  # no fake role
+    assert repo.find_entities_by_key("new-approved-version-of-a-document") == []
+    assert len(warnings) == 1 and "own decision" in warnings[0]
+
+
+def test_a_right_with_its_way_gives_the_role_and_the_way(repo, track, monkeypatch):
+    from kg.graph.models import Source
+    from kg.ingest import resolve as resolve_module
+    from kg.ingest.resolve import Resolver
+    from kg.ingest.resolve_source import ResolvedClaim
+    from kg.llm.fake import FakeProvider
+    from tests.helpers import gated
+
+    monkeypatch.setattr(resolve_module, "judge_entities", lambda llm, cases: [None] * len(cases))
+    chief = Entity(id=entity_id("role", P + "Chief"), kind="role", name=P + "Chief")
+    crew = Entity(id=entity_id("role", P + "Crew"), kind="role", name=P + "Crew")
+    cls = Entity(id=entity_id("rule_class", P + "big rule"), kind="rule_class", name=P + "big rule")
+    for e in (chief, crew, cls):
+        repo.upsert_entity(e)
+        track(e.id)
+
+    def claim(attribute, value, way):
+        return ResolvedClaim(claim=gated(rule_class="governance policy", subject_kind="rule_class",
+                                         subject_name=cls.name, attribute=attribute, value=value, change_way=way),
+                             subject_id=cls.id, attribute=attribute, location_id=None, condition_ids=[],
+                             scope_key="company-wide", scope="company-wide", speaker_person_id=None, speaker_role_id=None)
+
+    doc = Source(id="ZZ-TEST-GOV2", kind="process_document", status="approved", date=D)
+    facts = policy_module.policy_facts(Resolver(repo, FakeProvider()), [
+        claim("may be changed by", P + "Chief", "decision note"),
+        claim("may be changed by", P + "Chief", "explicit statement"),
+        claim("may be proposed by", P + "Crew", "change request")], doc, D)  # proposing is no way of changing
+    assert sorted((f.attribute, f.value) for _, f in facts.facts) == [
+        ("changed via", "decision note"), ("changed via", "explicit statement"),
+        ("may be changed by", P + "Chief"), ("may be proposed by", P + "Crew")]

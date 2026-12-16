@@ -114,9 +114,20 @@ def test_a_failure_in_the_middle_of_a_source_leaves_nothing_of_it(run, repo, mon
 
 def test_an_unusable_governance_statement_is_dropped_not_decided(run, repo):
     odd = gated(subject_name="company-wide rule", subject_kind="rule_class", rule_class="governance policy",
-                attribute="may be changed by", value="explicit statement", statement="changed by explicit statement")
+                attribute="may be changed by", value="whoever is on duty (usually)", statement="changed by the duty")
     report = run("ZZ-TEST-ODD", [odd], date="2026-02-02", **HEAD)
     assert [d.type for d in report.dropped] == ["governance"] and not report.added and not report.disputed
+
+
+def test_who_decides_one_specific_thing_is_kept_as_a_rule_about_that_thing(run, repo):
+    """Problem 1: "only the Chief puts a customer into P1" is labelled governance but is about one thing, not a kind
+    of rule. It used to be dropped; it is a rule about that thing."""
+    p1 = gated(subject_name=P + "P1 assignment", subject_kind="thing", rule_class="governance policy",
+               attribute="decided by", value=CHIEF, statement="Only the Chief puts a customer into P1")
+    report = run("ZZ-TEST-P1", [p1], kind="process_document", status="approved", date="2026-02-02", **HEAD)
+    assert not report.dropped and len(report.added) == 1
+    fact = repo.get_fact(report.added[0].fact_id)
+    assert (fact.kind, fact.value, fact.status) == ("rule", CHIEF, "valid")
 
 
 def test_an_old_value_restated_without_authority_is_disputed_and_the_history_stays(run, repo):

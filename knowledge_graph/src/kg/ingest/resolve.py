@@ -14,6 +14,7 @@ from kg.graph.repository import GraphRepository
 from kg.graph.vocabulary import Kind, Node, Rel
 from kg.ingest.judge import (
     MentionCase,
+    Verdict,
     judge_attributes,
     judge_entities,
     judge_question_phrase,
@@ -30,11 +31,13 @@ from kg.ingest.names import (
     kind_slug,
     name_key,
     normalise_attribute,
+    split_role,
 )
 from kg.llm.base import LLMProvider
 from kg.llm.embeddings import embed
 
 VECTOR_MIN = 0.55  # cosine; below this a candidate is noise and the judge is not asked
+AUDIENCE_MIN = 0.85  # cosine for a role or group found by meaning: access must never rest on a loose match
 CANDIDATES = 5
 FACTS_SHOWN = 3
 _FIRST_PERSON = re.compile(r"\b(my|our|we|i|me|us|your|you)\b", re.IGNORECASE)
@@ -113,9 +116,13 @@ class Resolver:
             cases = [MentionCase(m.name, m.kind, m.description, f"{ctx}; {m.context}".strip("; "), c,
                                  {e.id: self._facts_of(e) for e in c}) for m, c in pending]
             for (m, candidates), answer in zip(pending, judge_entities(self.llm, cases)):
-                match = next((c for c in candidates if c.id == answer), None)
-                out[m.ref] = (self._merge(match, m, source, vectors[m.ref]) if match
-                              else self._create(m, source, vectors[m.ref]))
+                match = next((c for c in candidates if answer and c.id == answer.id), None)
+                if match and answer.relation == Verdict.SAME:
+                    out[m.ref] = self._merge(match, m, source, vectors[m.ref])
+                    continue
+                out[m.ref] = self._create(m, source, vectors[m.ref])
+                if match:  # a specific case keeps its own facts and is linked to its category
+                    self.repo.relate(Node.ENTITY, out[m.ref].id, Rel.INSTANCE_OF, Node.ENTITY, match.id)
         return out
 
     def _facts_of(self, entity: Entity) -> list[str]:
@@ -222,6 +229,26 @@ class Resolver:
         return updated
 
     # ---- audiences (visible_to) and company roles ----------------------------------------------
+    def find_audience(self, name: str) -> Entity | None:
+        """An existing role or group a name means, for access and governance. It never creates anything. Exact name or
+        alias first (a role before a group of the same name); else by meaning, only when a candidate is very similar
+        and the judge says it is the same; else None, so an unknown name grants nothing."""
+        role_name = split_role(name)[0]
+        found = [e for e in self.repo.find_entities_by_key(name_key(role_name))
+                 if kind_slug(e.kind) in (Kind.ROLE, Kind.GROUP)]
+        if found:
+            return next((e for e in found if kind_slug(e.kind) == Kind.ROLE), found[0])
+        mention = Mention(role_name, Kind.ROLE)
+        candidates = [e for e, score in self.repo.similar_entities(self.embed_fn([mention.text])[0], CANDIDATES)
+                      if score >= AUDIENCE_MIN and kind_slug(e.kind) in (Kind.ROLE, Kind.GROUP)]
+        if not candidates:
+            return None
+        (answer,) = judge_entities(self.llm, [MentionCase(role_name, Kind.ROLE, "", "a role or group named in a "
+                                                          "permission or a governance rule", candidates)])
+        if answer is None or answer.relation != Verdict.SAME:
+            return None
+        return next(c for c in candidates if c.id == answer.id)
+
     def audience(self, name: str, source: Source) -> Entity:
         """A role or group named in visible_to. Exact match only; unknown names become a group if
         they read like one ("all employees", "Process Office"), else a role."""

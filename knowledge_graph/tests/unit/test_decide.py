@@ -328,3 +328,28 @@ def test_a_rule_without_a_day_takes_the_day_another_claim_of_the_source_names_fo
     past = gated(statement="Frozen at 17:00 since 1 April", attribute="freeze time", value="17:00",
                  proposed_valid_from="2026-04-01")
     assert share_start_days([past, bare], src)[1].proposed_valid_from is None  # a day before the source names no decision
+
+
+def test_a_speaker_at_one_site_repeating_the_company_rule_confirms_it_whatever_class_the_model_gave():
+    """Problem 3: a driver in one site says the company-wide value; the model scopes it to the site and calls it a
+    location exception. Saying the value that already applies there changes nothing, so it is a confirmation."""
+    rule = fact("10 minutes", value_type="duration", attribute="arrival lead time")
+    claim = rc(loc="ent:location:berlin", value="10 minutes", value_type="duration", attribute="arrival lead time",
+               rule_class="location exception", speaker_role="Truck Driver")
+    d = run(claim, [rule], verdict=REFUSED)
+    assert d.action == Action.CONFIRMED and d.confirms.id == rule.id and d.facts == [] and d.links == []
+
+
+def test_a_speaker_at_one_site_saying_another_value_still_disputes_the_rule():
+    rule = fact("10 minutes", value_type="duration", attribute="arrival lead time")
+    claim = rc(loc="ent:location:berlin", value="15 minutes", value_type="duration", attribute="arrival lead time",
+               rule_class="location exception", speaker_role="Truck Driver")
+    d = run(claim, [rule], verdict=REFUSED)
+    assert d.action == Action.DISPUTED and [(link.rel, link.to_id) for link in d.links] == [(Rel.CONFLICTS_WITH, rule.id)]
+
+
+def test_a_site_with_its_own_exception_disputes_a_speaker_who_gives_the_company_value_there():
+    company, hamburg = fact("15:00"), fact("12:00", key="ent:location:hh")
+    d = run(rc(loc="ent:location:hh", value="15:00", rule_class="location exception"), [company, hamburg],
+            verdict=REFUSED)
+    assert d.action == Action.DISPUTED and d.against.id == hamburg.id

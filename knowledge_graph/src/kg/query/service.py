@@ -32,7 +32,7 @@ NOT_KNOWN = "Not known. The material available to you does not answer this quest
 
 def _fact_out(ref: str, v: VisibleFact) -> dict:
     f = v.fact
-    sources = [SourceOut(source_id=s.source_id, passage=s.passage, title=s.title, kind=s.kind, date=s.date,
+    sources = [SourceOut(source_id=s.source_id, passage=s.passage, passages=list(s.passages), title=s.title, kind=s.kind, date=s.date,
                          stated_by_person=s.stated_by_person, stated_by_role=s.stated_by_role) for s in v.sources]
     return dict(fact_id=f.id, ref=ref, statement=f.statement, kind=f.kind, status=str(f.status), scope=f.scope,
                 valid_from=f.valid_from, valid_from_precision=f.valid_from_precision,

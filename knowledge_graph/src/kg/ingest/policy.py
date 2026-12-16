@@ -83,23 +83,49 @@ def valid_value(attribute: str, value: str) -> bool:
     return bool(v) and v not in {normalise_attribute(w) for w in VIA} and "(" not in value and len(value) <= 60
 
 
-def is_policy_claim(rc: ResolvedClaim) -> str | None:
-    """The policy attribute of a governance claim about a kind of rule, else None."""
+def way_in(value: str) -> str | None:
+    """The one way of changing (of the fixed four) whose words all occur in the value, when the model wrote the way in
+    its own words and left `change_way` empty: "a new approved version of a process document" is "approved document
+    version". None if no way or more than one fits."""
+    words = attribute_tokens(value)
+    fits = [w for w in VIA if attribute_tokens(w) <= words]
+    return fits[0] if len(fits) == 1 else None
+
+
+def about_rule_class(rc: ResolvedClaim) -> bool:
+    return kind_slug(rc.claim.subject_kind) == Kind.RULE_CLASS
+
+
+def policy_point(rc: ResolvedClaim) -> tuple[str, str] | None:
+    """(policy attribute, value) of a governance claim about a kind of rule, else None. A way of changing comes from
+    the fixed list the model chose from (`change_way`), never from free wording. Whether a role-like value is really a
+    way is settled against the graph in `policy_facts`."""
     c = rc.claim
     attribute = policy_attribute(rc.attribute)
-    if (c.rule_class != GOVERNANCE or attribute is None or kind_slug(c.subject_kind) != Kind.RULE_CLASS
-            or not valid_value(attribute, c.value)):
+    if c.rule_class != GOVERNANCE or attribute is None or not about_rule_class(rc):
         return None
-    return attribute
+    if attribute == CHANGED_VIA or (attribute != OWN_LOCATION and not valid_value(attribute, c.value)
+                                    and (c.change_way or way_in(c.value))):
+        way = c.change_way or way_in(c.value)
+        return (CHANGED_VIA, way) if way else None
+    return (attribute, c.value) if valid_value(attribute, c.value) else None
 
 
-def policy_fact(rc: ResolvedClaim, source: Source, today: date, value: str | None = None) -> Fact | None:
-    """The fact a governance claim stands for, or None if the claim is not governance."""
+def is_policy_claim(rc: ResolvedClaim) -> str | None:
+    """The policy attribute of a governance claim about a kind of rule, else None."""
+    point = policy_point(rc)
+    return point[0] if point else None
+
+
+def policy_fact(rc: ResolvedClaim, source: Source, today: date,
+                point: tuple[str, str] | None = None) -> Fact | None:
+    """The fact a governance claim stands for, or None if the claim is not governance. `point` overrides the
+    (attribute, value) read from the claim, once roles are looked up."""
     c = rc.claim
-    attribute = is_policy_claim(rc)
-    if attribute is None:
+    point = point or policy_point(rc)
+    if point is None:
         return None
-    value = value or c.value
+    attribute, value = point
     start = source.effective_from or source.date
     return Fact(
         id=fact_id(rc.subject_id, attribute, rc.scope_key, value, "rule"), kind="rule", statement=c.statement,
@@ -128,23 +154,56 @@ def states_governance(source: Source, rc: ResolvedClaim) -> bool:
     return via_of(source, rc.claim.decision_refs) in GOVERNANCE_VIA
 
 
+@dataclass
+class PolicyFacts:
+    facts: list[tuple[ResolvedClaim, Fact]]  # one fact per (kind of rule, attribute, value), with a claim stating it
+    used: set[int]  # ids of every claim that is read as policy, also when another claim gave the same fact
+    refused: dict[int, str]  # claim id -> why its right is not granted
+
+
 def policy_facts(resolver: Resolver, claims: list[ResolvedClaim], source: Source,
-                 today: date) -> list[tuple[ResolvedClaim, Fact]]:
-    """The policy facts of a source's governance claims (written by the writer, not here).
-    Roles named as values are resolved, so "Head of Logistics" is one role however it is written."""
-    pending: list[tuple[ResolvedClaim, str, str]] = []
+                 today: date, warnings: list[str] | None = None) -> PolicyFacts:
+    """The policy facts of a source's governance claims (written by the writer, not here). Roles named as values are
+    looked up, so "Head of Logistics" is one role however it is written; nothing is created. A name that is no known
+    role or group is kept as written (it grants nothing until such a role exists) and reported in `warnings`."""
+    pending: dict[tuple[str, str, str], ResolvedClaim] = {}  # (subject id, attribute, value): one fact each
+    said: dict[tuple[str, str, str], list[ResolvedClaim]] = {}
     for rc in claims:
-        attribute = is_policy_claim(rc)
-        if attribute is None or not states_governance(source, rc):
+        point = policy_point(rc)
+        if point is None or not states_governance(source, rc):
             continue
-        value = rc.claim.value
-        if attribute in (CHANGED_BY, PROPOSED_BY, APPROVED_BY):
-            nobody = normalise_attribute(value).startswith("nobody")
-            value = "nobody" if nobody else resolver.audience(split_role(value)[0], source).name
-        pending.append((rc, attribute, value))
-    dropped = least_privilege([(rc.subject_id, a, v) for rc, a, v in pending])
-    return [(rc, policy_fact(rc, source, today, value)) for rc, attribute, value in pending
-            if (rc.subject_id, attribute, value) not in dropped]
+        for attribute, value in _points(resolver, rc, *point, warnings):
+            pending.setdefault((rc.subject_id, attribute, value), rc)
+            said.setdefault((rc.subject_id, attribute, value), []).append(rc)
+    dropped = least_privilege(list(pending))
+    refused = {id(rc): f"the same source lists {value} as proposer too: only the right to propose is kept"
+               for key in dropped for rc in said[key] for value in [key[2]]}
+    used = {id(rc) for key, rcs in said.items() if key not in dropped for rc in rcs}
+    return PolicyFacts([(rc, policy_fact(rc, source, today, (attribute, value)))
+                        for (subject, attribute, value), rc in pending.items() if (subject, attribute, value) not in dropped],
+                       used, {k: v for k, v in refused.items() if k not in used})
+
+
+def _points(resolver: Resolver, rc: ResolvedClaim, attribute: str, value: str,
+            warnings: list[str] | None) -> list[tuple[str, str]]:
+    """What one governance claim says. "The Head changes it through a decision note" says who and how: a role (looked
+    up, never created) and, for a right to change or approve, the way. A way written where a role belongs ("may be
+    changed by a new approved document version") is only a way."""
+    way = rc.claim.change_way or way_in(value)
+    if attribute not in (CHANGED_BY, PROPOSED_BY, APPROVED_BY):
+        return [(attribute, value)]
+    ways = [(CHANGED_VIA, way)] if way and attribute != PROPOSED_BY else []
+    if normalise_attribute(value).startswith("nobody"):
+        return [(attribute, "nobody")]
+    if found := resolver.find_audience(value):
+        return [(attribute, found.name), *ways]
+    if way:
+        return ways or [(CHANGED_VIA, way)]
+    name = split_role(value)[0]
+    if warnings is not None:
+        warnings.append(f"governance names '{name}' ({rc.attribute} {rc.claim.subject_name}), which is no known role "
+                        "or group: nobody holds this right until such a role exists")
+    return [(attribute, name)]
 
 
 class Policy:

@@ -49,7 +49,7 @@ class NotFound(Exception):
 
 def _fact_item(v: VisibleFact, names: dict[str, str]) -> FactItem:
     f = v.fact
-    sources = [SourceOut(source_id=s.source_id, passage=s.passage, title=s.title, kind=s.kind, date=s.date,
+    sources = [SourceOut(source_id=s.source_id, passage=s.passage, passages=list(s.passages), title=s.title, kind=s.kind, date=s.date,
                          stated_by_person=s.stated_by_person, stated_by_role=s.stated_by_role) for s in v.sources]
     return FactItem(
         id=f.id, subject=names.get(f.subject_id, f.subject_id), subject_id=f.subject_id, attribute=f.attribute,

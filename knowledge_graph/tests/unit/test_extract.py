@@ -45,7 +45,7 @@ def test_system_prompt_is_fixed_per_source_kind_and_versioned():
     assert a[0] == b[0] == {"role": "system", "content": SYSTEM}
     assert c[0] == d[0] == {"role": "system", "content": SYSTEM + TALK}
     assert "ALLOWED KINDS" in a[1]["content"] and "- condition:" in a[1]["content"]
-    assert PROMPT_VERSION == "extract-v6" and "{" not in SYSTEM.split("## Claims")[0]
+    assert PROMPT_VERSION == "extract-v8" and "{" not in SYSTEM.split("## Claims")[0]
 
 
 def test_user_message_carries_metadata_context_and_known_entities():

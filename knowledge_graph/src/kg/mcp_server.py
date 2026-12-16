@@ -57,7 +57,7 @@ def build_server(exporter: Exporter, querier: Querier) -> FastMCP:
                  direction: Literal["out", "in", "both"] = "out") -> Walk:
         """Neighbours of an entity or fact over one relationship type, among what the reader may see. Types:
         ABOUT, APPLIES_AT, APPLIES_TO, BASED_ON, DEPENDS_ON, STATED_IN, REPLACES, EXCEPTION_TO, CONFLICTS_WITH,
-        DEVIATES_FROM, PART_OF, OWNED_BY, HAS_ROLE, MEMBER_OF. direction "in" reads the edge backwards."""
+        DEVIATES_FROM, PART_OF, OWNED_BY, HAS_ROLE, MEMBER_OF, INSTANCE_OF. direction "in" reads the edge backwards."""
         return _reader_view(exporter.traverse, role, location, from_id, relationship, direction)
 
     @server.tool()

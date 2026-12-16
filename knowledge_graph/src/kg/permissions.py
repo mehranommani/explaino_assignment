@@ -40,10 +40,11 @@ class SourceRef:
     title: str
     kind: str
     date: date | None
-    passage: str
+    passage: str  # the first passage
     stated_by_person: str | None
     stated_by_role: str | None
     confidence: float | None
+    passages: tuple[str, ...] = ()  # every distinct passage of this source that states the fact
 
 
 @dataclass
@@ -78,9 +79,10 @@ def resolve_reader(graph: Graph, role: str, location: str | None = None) -> Read
 
 def _ref(row: dict) -> SourceRef:
     rel = row["rel"]
+    passage = rel.get("passage") or ""
     return SourceRef(row["source_id"], row.get("title") or "", row.get("kind") or "", row.get("date"),
-                     rel.get("passage") or "", rel.get("stated_by_person"), rel.get("stated_by_role"),
-                     rel.get("confidence"))
+                     passage, rel.get("stated_by_person"), rel.get("stated_by_role"),
+                     rel.get("confidence"), tuple(rel.get("passages") or ([passage] if passage else [])))
 
 
 def visible_sources(graph: Graph, reader: Reader, fact_ids: list[str]) -> dict[str, list[SourceRef]]:

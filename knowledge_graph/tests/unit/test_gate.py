@@ -125,3 +125,32 @@ def test_a_relation_may_cite_the_section_heading_it_sits_under():
     fake = ExtractedRelation(**under, passage="Section: 4 The operating day > 9.9 A heading nobody wrote")
     _, _, relations, dropped = run([], relations=[ok, fake], gate=Gate(src))
     assert len(relations) == 1 and [d.type for d in dropped] == ["unverified"]
+
+
+LAYOUT = ("Kiel             frozen food, island ferry tours,                    12 vehicles, 1\n"
+          "(depot)          small workshop                                      reserve\n")
+
+
+def test_a_passage_split_by_layout_is_found_word_by_word_in_order():
+    text = normalise_text(LAYOUT)
+    assert passage_in("Kiel ... 12 vehicles, 1 reserve", text)
+    assert passage_in("12 vehicles, 1 reserve", text)
+
+
+def test_an_invented_or_reordered_passage_still_fails():
+    text = normalise_text(LAYOUT)
+    assert not passage_in("12 vehicles, 5 reserve", text)
+    assert not passage_in("Kiel has 50 vehicles", text)
+    assert not passage_in("reserve 1 vehicles 12", text)
+
+
+def test_words_too_far_apart_are_not_one_passage():
+    text = normalise_text("alpha " + "filler " * 20 + "beta")
+    assert not passage_in("alpha beta", text)
+
+
+def test_a_copied_section_label_is_ignored():
+    src = Source(id="DOC-L", kind="process_document", content="At 17:30 the tour plan is frozen.")
+    c = claim(passage="Section: 7 Planning > 7.5 The freeze\nAt 17:30 the tour plan is frozen.")
+    kept, _, _, dropped = Gate(src).apply(ChunkExtraction(claims=[c], entities=[], relations=[]), 0, "7 Planning > 7.5 The freeze")
+    assert kept and not dropped

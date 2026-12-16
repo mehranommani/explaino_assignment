@@ -4,12 +4,16 @@ every field is required (optional means nullable) and nothing is limited beyond 
 from dataclasses import dataclass, field
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from kg.ingest.coverage import Coverage
 
 StatementType = Literal["rule", "practice", "example", "counterfactual", "anecdote", "small_talk", "commentary"]
 RuleClass = Literal["company-wide rule", "location exception", "internal warehouse procedure",
                     "process document content", "described practice", "governance policy"]
 LOCATION_EXCEPTION = "location exception"
+COMPANY_WIDE_RULE = "company-wide rule"
+ChangeWay = Literal["decision note", "explicit statement", "approved document version", "change request"]
 ChangeType = Literal["states", "changes", "ends", "proposes", "approves", "confirms_unchanged"]
 Precision = Literal["day", "month", "year", "unknown"]
 RelationType = Literal["PART_OF", "OWNED_BY", "HAS_ROLE", "MEMBER_OF", "APPLIES_AT"]
@@ -36,6 +40,7 @@ class ExtractedClaim(BaseModel):
     decision_refs: list[str]
     change_type: ChangeType
     principle: str
+    change_way: ChangeWay | None = None  # a governance claim whose value is a way of changing, from the fixed list
     depends_on: list[str]
     list_item: bool
     passage: str
@@ -59,10 +64,18 @@ class ExtractedRelation(BaseModel):
     passage: str
 
 
+class LeftOut(BaseModel):
+    """A sentence of the chunk that carries no claim, with the reason it was left out."""
+
+    passage: str
+    reason: str
+
+
 class ChunkExtraction(BaseModel):
     claims: list[ExtractedClaim]
     entities: list[ExtractedEntity]
     relations: list[ExtractedRelation]
+    left_out: list[LeftOut] = Field(default_factory=list)  # required in the model's schema like every field
 
 
 class Claim(ExtractedClaim):
@@ -100,3 +113,4 @@ class ExtractionResult:
     entities: list[ExtractedEntity] = field(default_factory=list)
     relations: list[Relation] = field(default_factory=list)
     dropped: list[DroppedStatement] = field(default_factory=list)
+    coverage: Coverage = field(default_factory=Coverage)

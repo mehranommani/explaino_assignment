@@ -21,7 +21,8 @@ class QueryRequest(BaseModel):
 
 class SourceOut(BaseModel):
     source_id: str
-    passage: str
+    passage: str  # the first passage
+    passages: list[str] = []  # every passage of this source that states the fact
     title: str = ""
     kind: str = ""
     date: dt.date | None = None

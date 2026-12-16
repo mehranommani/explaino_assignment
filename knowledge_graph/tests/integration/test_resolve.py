@@ -5,6 +5,7 @@ import pytest
 from kg.graph.models import Fact, Source
 from kg.ingest import resolve as resolve_module
 from kg.ingest.extract import ExtractionResult
+from kg.ingest.judge import JudgeAnswer, Verdict
 from kg.ingest.people import register_source_people
 from kg.ingest.resolve import Mention, Resolver
 from kg.ingest.resolve_source import resolve_extraction
@@ -24,7 +25,8 @@ def judged(monkeypatch):
 
     def fake(llm, cases):
         calls.append([c.name for c in cases])
-        return [rule["fn"](c) for c in cases]
+        answers = [rule["fn"](c) for c in cases]  # an id means "same"
+        return [JudgeAnswer(a, Verdict.SAME) if isinstance(a, str) else a for a in answers]
 
     monkeypatch.setattr(resolve_module, "judge_entities", fake)
     return calls, rule
@@ -59,6 +61,18 @@ def test_exact_match_by_name_alias_and_spelling_needs_no_llm(make, repo, judged)
     for spelling in ("zz test freeze", "ZZ  Test Tour-plan freeze", "ZZ Test Tour plan freeze"):
         assert make().one(Mention(spelling, "process"), SRC).id == first.id  # step vs process may be the same thing
     assert judged[0] == []
+
+
+def test_a_specific_case_of_a_category_gets_its_own_entity_linked_by_instance_of(make, repo, judged):
+    _, rule = judged
+    category = make().one(Mention("ZZ Test location exception", "rule_class",
+                                  description="An approved deviation from a company-wide rule at one location"), SRC)
+    rule["fn"] = lambda case: JudgeAnswer(category.id, Verdict.INSTANCE_OF)
+    case = make().one(Mention("ZZ Test Exception X-1 pharma", "thing"), SRC)
+    assert case.id != category.id
+    assert [n["id"] for n in repo.traverse("Entity", case.id, "INSTANCE_OF")] == [category.id]
+    stored = repo.get_entity(category.id)
+    assert "ZZ Test Exception X-1 pharma" not in stored.aliases  # the category is not renamed or merged
 
 
 def test_new_name_for_a_known_thing_is_added_as_alias_and_marked_changed(make, repo, judged):
@@ -194,3 +208,25 @@ def test_resolve_extraction_end_to_end_and_idempotent(make, repo, judged):
     again = resolve_extraction(second, SRC, bundle)
     assert second.created == [] and again.claims[0].subject_id == rc.subject_id
     assert repo._run("MATCH (n:Entity) WHERE n.id CONTAINS 'zz-test' RETURN count(n) AS c")[0]["c"] == n_entities
+
+
+def test_an_audience_name_is_found_by_name_or_alias_a_role_first_and_never_created(make, repo, judged):
+    calls, _ = judged
+    r = make()
+    role = r.one(Mention("ZZ Test Truck Driver", "role", aliases=("ZZ Test Drivers",)), SRC)
+    r.one(Mention("ZZ Test Drivers", "group"), SRC)  # an empty group of the same name
+    assert r.find_audience("ZZ Test Drivers").id == role.id
+    assert r.find_audience("ZZ Test Truck Driver (ZZ Test Fleet)").id == role.id  # the department in brackets
+    before = repo.find_entities_by_key("zz-test-own-decision")
+    assert r.find_audience("ZZ Test own decision") is None and before == repo.find_entities_by_key("zz-test-own-decision")
+    assert calls == [] or all("own decision" in n for c in calls for n in c)  # the judge is asked only for candidates
+
+
+def test_an_audience_by_meaning_needs_the_judge_to_say_same(make, repo, judged):
+    _, rule = judged
+    r = make()
+    role = r.one(Mention("ZZ Test Dispatch Team Lead", "role"), SRC)
+    rule["fn"] = lambda case: None
+    assert r.find_audience("ZZ Test Dispatch Team Leads") is None  # similar, but the judge did not say same
+    rule["fn"] = lambda case: next((c.id for c in case.candidates if c.id == role.id), None)
+    assert r.find_audience("ZZ Test Dispatch Team Leads").id == role.id

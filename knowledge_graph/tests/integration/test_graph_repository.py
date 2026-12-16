@@ -45,6 +45,36 @@ def test_writing_twice_leaves_one_node(repo, driver, track):
     assert n == 3
 
 
+def test_a_second_mention_in_the_same_source_adds_its_passage_and_keeps_the_first(repo, track):
+    e = ent("step", "Secondment")
+    f = fact(e, "5 days")
+    s = Source(id="ZZ-TEST-PASSAGES", kind="process_document", content="x")
+    for n in (e, f, s):
+        track(n.id)
+    repo.upsert_entity(e)
+    repo.upsert_fact(f)
+    repo.upsert_source(s)
+    rule, example = "seconded for at most 5 consecutive working days", "agree to second Sepp for 5 days"
+    for passage in (rule, example, rule):
+        repo.add_statement(f.id, s.id, passage, confidence=0.9, recorded_on=TODAY)
+    (row,) = repo.fact_sources([f.id])
+    assert row["rel"]["passage"] == rule and row["rel"]["passages"] == [rule, example]
+
+
+def test_a_link_written_before_passage_lists_keeps_its_passage(repo, track):
+    e = ent("step", "Old link")
+    f = fact(e, "6 days")
+    s = Source(id="ZZ-TEST-OLDLINK", kind="process_document", content="x")
+    for n in (e, f, s):
+        track(n.id)
+    repo.upsert_entity(e)
+    repo.upsert_fact(f)
+    repo.upsert_source(s)
+    repo.relate("Fact", f.id, "STATED_IN", "Source", s.id, passage="old passage")
+    repo.add_statement(f.id, s.id, "new passage")
+    assert repo.fact_sources([f.id])[0]["rel"]["passages"] == ["old passage", "new passage"]
+
+
 def test_entity_created_fields_are_set_once_and_other_fields_update(repo, track):
     e = ent("role", "Lead", created_at=date(2026, 1, 1), created_by_source="DOC-01", aliases=["TL"])
     track(e.id)

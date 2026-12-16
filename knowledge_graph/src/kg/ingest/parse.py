@@ -2,16 +2,15 @@
 
 import base64
 import hashlib
-import io
 import json
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
 import yaml
-from pypdf import PdfReader
 
 from kg.graph.models import Source
+from kg.ingest.pdf import PdfError, read_pdf
 from kg.llm.base import ImageInput
 
 
@@ -120,41 +119,41 @@ def from_markdown(text: str, defaults: dict | None = None) -> ParsedSource:
     return _build({**(defaults or {}), **raw}, m.group(2))
 
 
-_PAGE_FOOTER = re.compile(r"^\s*\d+\s*/\s*\d+\s*$")
-_KEY_LINE = re.compile(r"^\s*([a-z][a-z_]*)\s{2,}(\S.*)$")
-
-
-def _pdf_text(data: bytes) -> str:
-    try:
-        reader = PdfReader(io.BytesIO(data))
-        pages = [p.extract_text(extraction_mode="layout") for p in reader.pages]
-    except Exception as err:  # pypdf raises many types on bad input
-        raise ParseError(f"cannot read PDF: {type(err).__name__}") from None
-    lines = [ln.strip() for page in pages for ln in page.splitlines()]
-    text = "\n".join(ln for ln in lines if not _PAGE_FOOTER.match(ln))
-    return re.sub(r"\n{3,}", "\n\n", text).strip()
+_KEY_LINE = re.compile(r"^\s*([a-z][a-z_]*)\s+(\S.*)$")
 
 
 def _split_pdf_metadata(text: str) -> tuple[dict, str]:
-    """The metadata block is the run of paragraphs that start with a known lower-case key
-    (id, type, title, ...); wrapped values continue on the next line."""
+    """For a PDF whose metadata is not a table: the block is the run of paragraphs whose lines start
+    with a known lower-case key (id, type, title, ...); a line without a key continues the value."""
     paragraphs = re.split(r"\n\s*\n", text)
     raw: dict = {}
     used = 0
     for i, para in enumerate(paragraphs):
-        first = _KEY_LINE.match(para.splitlines()[0])
-        if first and first.group(1) in _META_KEYS:
-            raw[first.group(1)] = " ".join(" ".join(para.split()).split(" ")[1:])
-            used = i + 1
-        elif raw:
-            break
+        lines = para.splitlines()
+        first = _KEY_LINE.match(lines[0])
+        if not (first and first.group(1) in _META_KEYS):
+            if raw:
+                break
+            continue
+        key = None
+        for line in lines:
+            m = _KEY_LINE.match(line)
+            if m and m.group(1) in _META_KEYS:
+                key, raw[m.group(1)] = m.group(1), m.group(2)
+            else:
+                raw[key] += " " + line.strip()
+        used = i + 1
     if not raw:
         raise ParseError("no metadata block (id, type, ...) found in the PDF")
-    return raw, "\n\n".join(paragraphs[used:])
+    return {k: " ".join(v.split()) for k, v in raw.items()}, "\n\n".join(paragraphs[used:])
 
 
 def from_pdf(data: bytes, defaults: dict | None = None) -> ParsedSource:
-    raw, body = _split_pdf_metadata(_pdf_text(data))
+    try:
+        pdf = read_pdf(data, _META_KEYS)
+    except PdfError as err:
+        raise ParseError(str(err)) from None
+    raw, body = (pdf.metadata, pdf.body) if pdf.metadata else _split_pdf_metadata(pdf.body)
     return _build({**(defaults or {}), **raw}, body)
 
 

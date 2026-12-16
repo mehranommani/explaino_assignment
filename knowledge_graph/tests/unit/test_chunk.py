@@ -145,3 +145,18 @@ def test_an_image_gets_one_chunk_whatever_its_source_type_is_called():
     sketch = Source(id="SKETCH-X", kind="process_sketch", content="")
     assert chunk_source(sketch) == []
     assert len(chunk_source(sketch, has_images=True)) == 1
+
+
+def test_a_wrapped_numbered_sentence_is_not_a_heading():
+    content = ("1 Breakdowns\n\nSteps:\n1. The lead is informed at once.\n"
+               "2. Chilled goods must be moved within 90 minutes. If that\nis not achieved, QA is informed.\n")
+    chunks = chunk_source(Source(id="DOC-Z", kind="process_document", content=content))
+    assert [c.context for c in chunks] == ["1 Breakdowns"]
+    assert "2. Chilled goods must be moved within 90 minutes. If that" in chunks[0].text
+
+
+def test_markdown_headings_win_over_the_numbered_pattern():
+    content = "# 1. Scope\n\nItems:\n2. Goods must be moved within 90 minutes\n\n## 1.1 Detail\n\ntext\n"
+    chunks = chunk_source(Source(id="DOC-W", kind="process_document", content=content))
+    assert [c.context for c in chunks] == ["1. Scope", "1. Scope > 1.1 Detail"]
+    assert "2. Goods must be moved within 90 minutes" in chunks[0].text

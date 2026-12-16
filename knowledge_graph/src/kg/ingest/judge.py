@@ -3,6 +3,7 @@ for what exact matching could not settle, and in batches. The model may only pic
 anything else counts as "no match"."""
 
 from dataclasses import dataclass, field
+from enum import StrEnum
 
 from pydantic import BaseModel
 
@@ -10,18 +11,22 @@ from kg.graph.models import Entity, Source
 from kg.llm.base import LLMProvider
 from kg.llm.structured import complete_model
 
-PROMPT_VERSION = "resolve-v4"
+PROMPT_VERSION = "resolve-v5"
 BATCH = 15
 
-ENTITY_SYSTEM = """You help maintain a knowledge base about how a company works. Each numbered MENTION is a name as written in a source, with the context it appeared in. Under it are CANDIDATES: things already in the knowledge base. Decide for each mention whether it refers to exactly one candidate.
+ENTITY_SYSTEM = """You help maintain a knowledge base about how a company works. Each numbered MENTION is a name as written in a source, with the context it appeared in. Under it are CANDIDATES: things already in the knowledge base. Decide for each mention how it relates to the candidates. There are three answers:
 
-Answer with that candidate's id when it is the same real thing: spelling or language variants, abbreviations, singular and plural, a descriptive paraphrase ("the big bridge at the port" for a named bridge), a shorter or fuller form of a name, a person's first name or surname or title plus surname when the context makes the person clear (same site, same speaker), a role named by a shorter form.
+- "same": the mention is the same real thing as one candidate. Give that candidate's id.
+- "instance_of": the mention is one specific case, member or example of a general candidate: a category, class or type of things. A named exception and the general class "location exception", one city and "location", one numbered decision and "decision note". Give the general candidate's id. The mention stays its own thing; it is not merged.
+- "different": no candidate is the same thing and none is its category. Give null.
+
+Answer "same" when it is the same real thing: spelling or language variants, abbreviations, singular and plural, a descriptive paraphrase ("the big bridge at the port" for a named bridge), a shorter or fuller form of a name, a person's first name or surname or title plus surname when the context makes the person clear (same site, same speaker), a role named by a shorter form.
 
 Under a candidate you may see FACTS stored about it, and each mention carries the sentence it was found in. Use them: a mention and a candidate that are about the same step, rule or thing because they state the same kind of value for the same property (both give the time of a freeze, both give a cut-off for the same orders) are the same thing even when they are named differently ("Freeze rule", "tour plan freeze", "Transport plan freeze").
 
-Answer null when no candidate is the same thing. Things that are only related are different things: a process and one of its steps; an order cut-off and a freight cut-off; two locations; two roles, even when their titles share a word (Process Manager and Warehouse Manager are different roles); two people who share a first name but not a site; a rule and the document that contains it; different order types, goods classes or tour types (for example retail orders and port orders); a person and their role. The same role at different sites is the same role. The site of a source only says where it was written, not where the mentioned thing is: a description that fits a candidate (\"the big bridge at the port\" and a candidate described as the large bridge at the port) is a match whatever the site. When unsure answer null: a wrong merge corrupts the knowledge base. But a missed merge splits the facts of one thing over several names, so answer with the candidate when the facts and the sentence show that it is the same thing.
+Answer "different" when no candidate is the same thing. Things that are only related are different things: a process and one of its steps; an order cut-off and a freight cut-off; two locations; two roles, even when their titles share a word (Process Manager and Warehouse Manager are different roles); two people who share a first name but not a site; a rule and the document that contains it; different order types, goods classes or tour types (for example retail orders and port orders); a person and their role. The same role at different sites is the same role. The site of a source only says where it was written, not where the mentioned thing is: a description that fits a candidate (\"the big bridge at the port\" and a candidate described as the large bridge at the port) is a match whatever the site. A specific case is never "same" as its category: when the mention is one of the things a candidate describes in general, answer "instance_of". When unsure answer "different": a wrong merge corrupts the knowledge base. But a missed merge splits the facts of one thing over several names, so answer with the candidate when the facts and the sentence show that it is the same thing.
 
-Return one decision per mention: its number, the candidate id or null, and a short reason."""
+Return one decision per mention: its number, a short reason, the answer (same, instance_of or different) and the candidate id or null."""
 
 ATTRIBUTE_SYSTEM = """You help maintain a knowledge base about how a company works. Each numbered item is a NEW attribute name about a subject, followed by EXISTING attribute names already stored for that subject. Decide whether the new name means the same as one existing name: same property, only worded differently ("time of freeze" and "freeze time"; "cut-off" and "cut-off time"). A different property is not the same even if related ("freeze time" and "freeze duration"; "who decides" and "who approves"). Answer with the existing name exactly as written, or null if none is the same. When unsure answer null. Return one decision per item: its number, the existing name or null."""
 
@@ -39,10 +44,23 @@ class QuestionDecision(BaseModel):
     reason: str
 
 
+class Verdict(StrEnum):
+    SAME = "same"
+    INSTANCE_OF = "instance_of"
+    DIFFERENT = "different"
+
+
 class EntityDecision(BaseModel):
     mention: int
+    reason: str  # first, so the answer follows from it
+    relation: Verdict
     match: str | None
-    reason: str
+
+
+@dataclass(frozen=True)
+class JudgeAnswer:
+    id: str  # an offered candidate
+    relation: Verdict  # SAME or INSTANCE_OF
 
 
 class EntityJudgement(BaseModel):
@@ -89,18 +107,20 @@ def source_context(source: Source) -> str:
     return f"source {source.id} ({source.kind}){where}"
 
 
-def judge_entities(llm: LLMProvider, cases: list[MentionCase]) -> list[str | None]:
-    """For each case the id of the candidate it refers to, or None."""
-    answers: list[str | None] = []
+def judge_entities(llm: LLMProvider, cases: list[MentionCase]) -> list[JudgeAnswer | None]:
+    """For each case the candidate it is the same as or an instance of; None if different. A made-up id or a
+    missing decision counts as different."""
+    answers: list[JudgeAnswer | None] = []
     for start in range(0, len(cases), BATCH):
         batch = cases[start:start + BATCH]
         user = "\n\n".join(_entity_lines(i, c) for i, c in enumerate(batch))
         out = complete_model(llm, "resolve", [{"role": "system", "content": ENTITY_SYSTEM},
                                               {"role": "user", "content": user}], EntityJudgement)
-        by_mention = {d.mention: d.match for d in out.decisions}
+        by_mention = {d.mention: d for d in out.decisions}
         for i, case in enumerate(batch):
-            match = by_mention.get(i)
-            answers.append(match if match in {c.id for c in case.candidates} else None)
+            d = by_mention.get(i)
+            offered = d is not None and d.relation != Verdict.DIFFERENT and d.match in {c.id for c in case.candidates}
+            answers.append(JudgeAnswer(d.match, d.relation) if offered else None)
     return answers
 
 

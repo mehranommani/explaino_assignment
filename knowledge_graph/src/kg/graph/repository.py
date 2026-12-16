@@ -17,7 +17,8 @@ RELATIONSHIPS: dict[tuple[Node, Node], set[Rel]] = {
     (Node.FACT, Node.ENTITY): {Rel.ABOUT, Rel.APPLIES_AT, Rel.APPLIES_TO, Rel.BASED_ON, Rel.DEPENDS_ON},
     (Node.FACT, Node.SOURCE): {Rel.STATED_IN},
     (Node.FACT, Node.FACT): {Rel.REPLACES, Rel.EXCEPTION_TO, Rel.CONFLICTS_WITH, Rel.DEVIATES_FROM, Rel.DEPENDS_ON},
-    (Node.ENTITY, Node.ENTITY): {Rel.PART_OF, Rel.OWNED_BY, Rel.APPLIES_AT, Rel.HAS_ROLE, Rel.MEMBER_OF, Rel.DEPENDS_ON},
+    (Node.ENTITY, Node.ENTITY): {Rel.PART_OF, Rel.OWNED_BY, Rel.APPLIES_AT, Rel.HAS_ROLE, Rel.MEMBER_OF, Rel.DEPENDS_ON,
+                                   Rel.INSTANCE_OF},
     (Node.SOURCE, Node.SOURCE): {Rel.REPLACES},
     (Node.SOURCE, Node.ENTITY): {Rel.VISIBLE_TO},
 }
@@ -264,6 +265,21 @@ class GraphRepository:
         )
         if not rows or rows[0]["n"] == 0:
             raise GraphError(f"cannot relate {from_id} to {to_id}: a node is missing")
+
+    def add_statement(self, fact_id: str, source_id: str, passage: str, **props: Any) -> None:
+        """Links a fact to a source that states it. Each distinct passage is kept in `passages`: a source may
+        state a fact more than once (the rule, then a worked example), and a later one must not hide the first.
+        `passage` stays the first one."""
+        rows = self._run(
+            f"MATCH (f:{Node.FACT} {{id: $f}}), (s:{Node.SOURCE} {{id: $s}}) "
+            f"MERGE (f)-[r:{Rel.STATED_IN}]->(s) "
+            "WITH r, coalesce(r.passages, CASE WHEN r.passage IS NULL THEN [] ELSE [r.passage] END) AS kept "
+            "SET r += $props, r.passage = coalesce(r.passage, $p), "
+            "r.passages = CASE WHEN $p IN kept THEN kept ELSE kept + $p END RETURN count(r) AS n",
+            f=fact_id, s=source_id, p=passage, props=props,
+        )
+        if not rows or rows[0]["n"] == 0:
+            raise GraphError(f"cannot relate {fact_id} to {source_id}: a node is missing")
 
     def traverse(self, label: Node, node_id: str, rel: Rel, direction: str = "out") -> list[dict]:
         """Neighbours over one relationship type. direction "in" reads it backwards,
