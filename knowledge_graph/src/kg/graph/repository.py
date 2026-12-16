@@ -197,6 +197,11 @@ class GraphRepository:
                          "RETURN s.id AS id, collect(t.id) AS audience ORDER BY id")
         return {r["id"]: r["audience"] for r in rows}
 
+    def source_audience_names(self) -> dict[str, list[str]]:
+        """source id -> the `visible_to` names as the source gave them."""
+        rows = self._run(f"MATCH (s:{Node.SOURCE}) RETURN s.id AS id, coalesce(s.visible_to, []) AS names ORDER BY id")
+        return {r["id"]: r["names"] for r in rows}
+
     def all_relationships(self) -> list[dict]:
         rows = self._run("MATCH (a)-[r]->(b) WHERE a.id IS NOT NULL AND b.id IS NOT NULL "
                          "RETURN type(r) AS type, labels(a)[0] AS from_label, a.id AS from_id, "
@@ -231,6 +236,12 @@ class GraphRepository:
         rows = self._run(f"MATCH (:{Node.ENTITY} {{id: $id}})-[:{Rel.MEMBER_OF}]->(g:{Node.ENTITY}) RETURN g.id AS id",
                          id=entity_id)
         return [r["id"] for r in rows]
+
+    def members_of(self, entity_ids: list[str]) -> list[Entity]:
+        """These entities and everything that belongs to one of them through MEMBER_OF, directly or through groups."""
+        rows = self._run(f"MATCH (e:{Node.ENTITY})-[:{Rel.MEMBER_OF}*0..]->(t:{Node.ENTITY}) WHERE t.id IN $ids "
+                         "RETURN DISTINCT e AS n ORDER BY e.name", ids=entity_ids)
+        return [Entity(**_props(r["n"])) for r in rows]
 
     def kind_decisions(self) -> list[dict]:
         return self._run(f"MATCH (d:{Node.KIND_DECISION}) RETURN d.name AS name, d.target AS target, "

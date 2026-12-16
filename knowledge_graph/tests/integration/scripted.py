@@ -34,7 +34,7 @@ def run(repo, driver, monkeypatch):
     monkeypatch.setattr(resolve_module, "judge_entities", lambda llm, cases: [None] * len(cases))
     monkeypatch.setattr(resolve_module, "judge_attributes", lambda llm, cases: [None] * len(cases))
     monkeypatch.setattr(pipeline_module, "mark_overlap", lambda llm, claims, facts_about: None)  # every other value conflicts
-    monkeypatch.setattr(pipeline_module, "link_changes", lambda llm, claims, repo, embed_fn, source_id: claims)
+    monkeypatch.setattr(pipeline_module, "link_changes", lambda llm, claims, repo, embed_fn, source_id, stated=None: claims)
     plan: dict[str, ExtractionResult] = {}
     ingestor = Ingestor(repo, FakeProvider(), today=lambda: TODAY, extract=lambda parsed: plan[parsed.source.id])
 

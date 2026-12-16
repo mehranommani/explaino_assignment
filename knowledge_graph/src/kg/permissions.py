@@ -64,17 +64,39 @@ def allowed_groups(graph: Graph, role_id: str) -> frozenset[str]:
     return frozenset(seen)
 
 
+AUDIENCE_KINDS = frozenset({Kind.ROLE, Kind.GROUP})
+
+
+@dataclass(frozen=True)
+class AudienceMatch:
+    entity: Entity | None  # None: no access is granted through this name
+    matched_by: str  # exact | alias | ambiguous | unresolved
+
+
+def match_audience(graph: Graph, name: str, kinds: frozenset[str] = AUDIENCE_KINDS) -> AudienceMatch:
+    """The one lookup from a name to a role or group, used when a source names its audience and when a reader asks.
+    By own name or alias only, never by meaning: a near name ("Dispatcher" for "Dispatch Team Lead") must not share
+    access. A role beats a group (a reader is a role), an own name beats an alias, and two candidates left means no
+    match."""
+    key = name_key(name)
+    found = [e for e in graph.find_entities_by_key(key) if kind_slug(e.kind) in kinds] if key else []
+    found = [e for e in found if kind_slug(e.kind) == Kind.ROLE] or found
+    own = [e for e in found if name_key(e.name) == key]
+    pool = own or found
+    if not pool:
+        return AudienceMatch(None, "unresolved")
+    if len({e.id for e in pool}) > 1:
+        return AudienceMatch(None, "ambiguous")
+    return AudienceMatch(pool[0], "exact" if own else "alias")
+
+
 def resolve_reader(graph: Graph, role: str, location: str | None = None) -> Reader:
-    """The role by name or alias. Unknown or ambiguous names get no access; a role's own name beats an alias."""
-    key = name_key(role)
-    found = [e for e in graph.find_entities_by_key(key) if kind_slug(e.kind) == Kind.ROLE]
-    if len(found) > 1:  # one role by its own name beats others that merely list the name as an alias
-        found = [e for e in found if name_key(e.name) == key] or found
-    roles = {e.id for e in found}
-    if len(roles) != 1:
+    """The role by name or alias, with the same lookup as a source's audience. Unknown or ambiguous names get no
+    access."""
+    match = match_audience(graph, role, frozenset({Kind.ROLE}))
+    if match.entity is None:
         return Reader(role, location)
-    (role_id,) = roles
-    return Reader(role, location, role_id, allowed_groups(graph, role_id))
+    return Reader(role, location, match.entity.id, allowed_groups(graph, match.entity.id))
 
 
 def _ref(row: dict) -> SourceRef:
@@ -120,8 +142,7 @@ def visible_source_ids(graph: Graph, reader: Reader) -> set[str]:
 
 
 def holds_any(graph: Graph, reader: Reader, names: list[str]) -> bool:
-    """The reader's role is one of these roles, or belongs to one of these groups. Names that match
-    nothing grant nothing."""
-    wanted = {e.id for n in names for e in graph.find_entities_by_key(name_key(n))
-              if kind_slug(e.kind) in (Kind.ROLE, Kind.GROUP)}
+    """The reader's role is one of these roles, or belongs to one of these groups, with the same lookup as
+    `visible_to`. Names that match nothing, or more than one entity, grant nothing."""
+    wanted = {m.entity.id for n in names if (m := match_audience(graph, n)).entity}
     return reader.known and bool(reader.allowed & wanted)

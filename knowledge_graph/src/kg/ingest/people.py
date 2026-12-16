@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from kg.graph.models import Entity, Source
 from kg.graph.vocabulary import Kind, Node, Rel
-from kg.ingest.names import is_company_wide, split_person, split_role
+from kg.ingest.names import is_company_wide, name_key, split_person, split_role
 from kg.ingest.resolve import Mention, Resolver
 
 
@@ -46,6 +46,18 @@ def hold_role(resolver: Resolver, person: Entity, role: Entity, source: Source) 
     resolver.repo.relate(Node.ENTITY, person.id, Rel.HAS_ROLE, Node.ENTITY, role.id, **props)
 
 
+def _role_meant(resolver: Resolver, name: str) -> Entity | None:
+    """An approver written without a role: the one role that person is known to hold, else a role of that name.
+    A person with several roles is not guessed."""
+    person = resolver.find(name, {Kind.PERSON})
+    if person:
+        held = [resolver.repo.get_entity(n["id"]) for n in resolver.repo.traverse(Node.ENTITY, person.id, Rel.HAS_ROLE)]
+        roles = [r for r in held if r and name_key(r.name) != name_key(person.name)]  # a name is not a role
+        if roles:
+            return roles[0] if len(roles) == 1 else None
+    return resolver.find(name, {Kind.ROLE})
+
+
 def register_source_people(resolver: Resolver, source: Source) -> SourcePeople:
     location = None
     if source.location and not is_company_wide(source.location):
@@ -68,7 +80,7 @@ def register_source_people(resolver: Resolver, source: Source) -> SourcePeople:
             _person_with_role(resolver, source.approved_by, source, None)
             out.approver_role = resolver.find(split_role(role_text)[0], {Kind.ROLE})
         else:
-            role = resolver.find(name, {Kind.ROLE})
+            role = _role_meant(resolver, name)
             if role:
                 resolver.ensure_company_role(role, source)
                 out.approver_role = role

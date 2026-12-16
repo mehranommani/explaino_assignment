@@ -54,6 +54,16 @@ def test_other_numbers_are_never_the_same_whatever_the_model_says():
     assert same.same_as == {old.id}
 
 
+def test_how_often_a_number_is_written_does_not_make_two_statements_differ():
+    """The reported case: one source writes "ten minutes" (digits only in the value), the rule writes "10" twice."""
+    rule = fact("10 minutes", value_type="duration", statement="Drivers are at the gate 10 minutes before the slot")
+    words = rc(value="within 10 minutes before slot", value_type="text",
+               statement="Drivers must be at the gate ten minutes before the slot starts")
+    mark_overlap(answer((1, "same")), [words], lambda subject: [rule])
+    assert words.same_as == {rule.id}
+    assert run(words, [rule]).action == Action.CONFIRMED
+
+
 def test_nothing_is_asked_where_there_is_nothing_to_compare():
     claim = text_claim("without delay")
     llm = answer((1, "same"))

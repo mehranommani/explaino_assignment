@@ -2,15 +2,18 @@ from datetime import date
 
 import pytest
 
-from kg.graph.models import Fact, Source
+from kg.graph.models import Entity, Fact, Source
 from kg.ingest import resolve as resolve_module
 from kg.ingest.extract import ExtractionResult
 from kg.ingest.judge import JudgeAnswer, Verdict
+from kg.ingest.names import name_key
+from kg.ingest.audience import resolve_audience
 from kg.ingest.people import register_source_people
 from kg.ingest.resolve import Mention, Resolver
 from kg.ingest.resolve_source import resolve_extraction
 from kg.ingest.schemas import ExtractedEntity, Relation
 from kg.llm.fake import FakeProvider
+from kg.permissions import resolve_reader
 from tests.helpers import gated
 
 pytestmark = pytest.mark.integration
@@ -139,13 +142,59 @@ def test_metadata_people_roles_departments_and_all_employees(make, repo):
     assert repo.find_entities_by_key("zz-test-erika")[0].kind == "person"  # interviewer
 
 
-def test_audience_names_resolve_to_roles_and_groups_and_default_to_deny_when_unknown(make, repo):
+def _source(visible_to, **kw):
+    return SRC.model_copy(update={"visible_to": visible_to, **kw})
+
+
+def _count(repo, key):
+    return len(repo.find_entities_by_key(key))
+
+
+def test_visible_to_uses_the_reader_lookup_a_role_before_an_empty_group_of_the_same_name(make, repo):
     r = make()
-    office = r.audience("ZZ Test Process Office", SRC)
-    lead = r.audience("ZZ Test Dispatch Lead", SRC)
-    assert (office.kind, lead.kind) == ("group", "role")
-    assert make().audience("zz test process office", SRC).id == office.id
-    assert ALL in {n["id"] for n in repo.traverse("Entity", lead.id, "MEMBER_OF")}
+    driver = r.one(Mention("ZZ Test Truck Driver", "role", aliases=("ZZ Test Drivers",)), SRC)
+    r.one(Mention("ZZ Test Drivers", "group"), SRC)  # an empty group, as an old load left it
+    out = resolve_audience(r, _source(["ZZ Test Drivers"]))
+    assert [e.id for e in out.entities] == [driver.id]
+    assert out.report.entries[0].matched_by == "alias" and "ZZ Test Truck Driver" in out.report.readable_by
+    assert resolve_reader(repo, "ZZ Test Drivers").role_id == driver.id  # the reader lands on the same role
+
+
+def test_an_unknown_audience_creates_nothing_and_the_report_says_nobody_can_read(make, repo):
+    before = _count(repo, "zz-test-everyone")
+    out = resolve_audience(make(), _source(["ZZ Test everyone"]))
+    assert out.entities == [] and _count(repo, "zz-test-everyone") == before == 0
+    assert out.report.entries[0].matched_by == "unresolved" and out.report.readable_by == []
+    assert any("gives nobody access" in w for w in out.warnings)
+    assert any(w.startswith("nobody can read this source") for w in out.warnings)
+
+
+def test_two_roles_with_the_same_alias_give_no_access(make, repo):
+    r = make()
+    for name in ("ZZ Test Night Planner", "ZZ Test Day Planner"):  # as two sources could have named them
+        repo.upsert_entity(Entity(id=f"ent:role:{name_key(name)}", kind="role", name=name, aliases=["ZZ Test Planner X"]))
+    out = resolve_audience(r, _source(["ZZ Test Planner X"]))
+    assert out.entities == [] and out.report.entries[0].matched_by == "ambiguous"
+
+
+def test_all_employees_reaches_every_role_and_a_group_reaches_its_members(make, repo):
+    r = make()
+    register_source_people(r, SRC)  # "ZZ Test Dispatcher (ZZ Test Office)": a role in a department
+    out = resolve_audience(r, _source(["all employees", "ZZ Test Office"]))
+    assert {e.id for e in out.entities} >= {ALL}
+    assert "ZZ Test Dispatcher" in out.report.readable_by and not out.warnings
+
+
+def test_membership_is_read_from_approved_documents_not_from_interviews(make, repo):
+    said = Relation(from_name="ZZ Test Yard Clerk", from_kind="role", relation="MEMBER_OF",
+                    to_name="ZZ Test Process Board", to_kind="group", order=None, passage="p", chunk=0)
+    heard = resolve_extraction(make(), SRC, ExtractionResult(claims=[], entities=[], relations=[said]))
+    assert heard.relations_written == 0 and heard.dropped[0].type == "relation"
+    assert _count(repo, "zz-test-process-board") == 0  # not even the names are created
+    doc = SRC.model_copy(update={"id": "ZZ-TEST-DOC", "kind": "document", "status": "approved"})
+    written = resolve_extraction(make(), doc, ExtractionResult(claims=[], entities=[], relations=[said]))
+    clerk = repo.find_entities_by_key("zz-test-yard-clerk")[0]
+    assert written.dropped == [] and "ent:group:zz-test-process-board" in repo.group_ids_of(clerk.id)
 
 
 def test_attributes_reuse_the_spelling_already_on_the_subject(make, repo, cleanup):

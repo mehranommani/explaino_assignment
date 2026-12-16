@@ -27,7 +27,11 @@ transaction. You get a report back with seven outcomes:
 | `ended` | no longer true from a given day, kept as history |
 | `affected` | something depends on what changed, for example a step that used the old time |
 
-The report also lists what was dropped and why.
+The report starts with a short summary of what changed, names each changed value (old, new and from when), says who
+can read the source, and lists what was dropped and why.
+
+Sending the same file again changes nothing. The same source id with new content is a new version: a value it
+changes replaces the old one, which stays as history.
 
 When you ask a question, the model first reads it and says what it is about. The code then finds the matching facts,
 removes everything this reader may not see, and keeps the facts that are valid on that date and at that place. The
@@ -48,6 +52,10 @@ A few rules the code always keeps:
 - A location exception only counts at its location.
 - Who may change which rule is read from the approved governance documents. No role is hard-coded.
 - `visible_to` is checked on every fact and passage, on every way of reading the graph. The model never decides it.
+- A name in `visible_to` is matched to a role or group by its name or alias, never by meaning. A name that matches
+  nothing gives nobody access, and the report says so. It does not matter which source is uploaded first.
+- Which group a role belongs to is read from source metadata, approved documents and decision notes, not from
+  interviews or e-mails.
 - If you ask about a day before something existed, the answer is "not known", not the later value.
 
 ## Run it
@@ -223,11 +231,13 @@ can see the name, but not its statements, its text or its source id. I kept the 
 complete for everyone. A stricter rule would hide an entity when every source that mentions it is hidden from the
 reader.
 
-### Tables in PDFs
+### Figures in tables, and new versions
 
-Tables in PDFs are only partly read. I think a cell can lose its row and column heading, because the PDF reader
-gives plain text, but I have not checked this on a real table. Reading a table as rows with their headings before
-extraction should fix it.
+Tables are read as rows with their headings. A figure from a table, such as the number of vehicles at a site, can
+still be labelled as practice instead of rule, and can be stored twice under two names.
+
+A new version of a document replaces the values it changes, but a sentence that was removed from it is not ended
+yet. Comparing the two versions fact by fact would do that.
 
 ### Cost
 
@@ -235,7 +245,7 @@ Ingesting one interview costs about 1.20 USD, and about 70% of that is the extra
 the interview I measured). A question costs about 0.01 USD. A shorter extraction prompt, or langextract for this
 step only, could bring the ingest cost down a lot. I would only keep it if all tests still pass.
 
-With another day I would do these in this order: ids, roles, cost, names, tables.
+With another day I would do these in this order: ids, versions, roles, cost, names, tables.
 
 ## Alternatives I tried
 

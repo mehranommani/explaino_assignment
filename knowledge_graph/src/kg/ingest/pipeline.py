@@ -11,9 +11,10 @@ from kg.graph.models import Fact
 from kg.graph.repository import GraphRepository
 from kg.graph.vocabulary import FactStatus, Node, Rel
 from kg.ingest.affected import find_affected
+from kg.ingest.audience import link_waiting_audiences, resolve_audience
 from kg.ingest.chunk import chunk_source
 from kg.ingest.dates import share_start_days
-from kg.ingest.decide import Action, Decision, decide
+from kg.ingest.decide import Action, Decision, decide, restated
 from kg.ingest.extract import extract_source
 from kg.ingest.kinds import Kinds
 from kg.ingest.overlap import mark_overlap
@@ -69,10 +70,11 @@ class Ingestor:
         extraction = self._extract(parsed)
         resolver = Resolver(self.repo, self.llm, today=self.today, **({"embed_fn": self.embed_fn} if self.embed_fn else {}))
         resolved = resolve_extraction(resolver, source, extraction)
-        audience = [resolver.audience(name, source) for name in source.visible_to]
+        audience = resolve_audience(resolver, source)
+        warnings += audience.warnings
         stated = policy_facts(resolver, resolved.claims, source, today, warnings)
         governance = stated.facts
-        dropped = list(extraction.dropped)
+        dropped = [*extraction.dropped, *resolved.dropped]
         claims = []
         for rc in resolved.claims:
             if id(rc) in stated.used:
@@ -97,13 +99,17 @@ class Ingestor:
         source.dropped = [d.model_dump() for d in dropped]
         for rc, claim in zip(claims, share_start_days([rc.claim for rc in claims], source), strict=True):
             rc.claim = claim
-        claims = link_changes(self.llm, claims, self.repo, resolver.embed_fn, source.id)
+        # A source sent again with new content is a new version: only what it states now counts as "its own".
+        again = restated(claims, self.repo.facts_about_subject) if earlier else None
+        claims = link_changes(self.llm, claims, self.repo, resolver.embed_fn, source.id, again)
         mark_overlap(self.llm, claims, self.repo.facts_about_subject)
+        if earlier:
+            again = restated(claims, self.repo.facts_about_subject)  # now also what is restated in other words
 
         decisions: list[Decision] = []
         with self.repo.transaction() as tx:
             store_source(tx, parsed)
-            for entity in audience:
+            for entity in audience.entities:
                 tx.relate(Node.SOURCE, source.id, Rel.VISIBLE_TO, Node.ENTITY, entity.id)
             for rc, fact in governance:  # first: the other claims of this source are checked against them
                 decisions.append(_governance_decision(rc, fact, tx.get_fact(fact.id)))
@@ -111,13 +117,18 @@ class Ingestor:
             policy = Policy(tx)
             for rc in claims:
                 proposed = tx.proposed_by_ref(rc.claim.decision_refs) if rc.claim.change_type == "approves" else []
-                decision = decide(rc, tx.facts_about_subject(rc.subject_id), policy.check, source, today, proposed)
+                decision = decide(rc, tx.facts_about_subject(rc.subject_id), policy.check, source, today, proposed, again)
+                if again is not None:
+                    again.update(f.id for f in decision.facts)
                 write_decision(tx, decision, source, today)
                 decisions.append(decision)
             link_dependencies(tx, decisions)
             affected = self._affected(tx, decisions)
+            opened = link_waiting_audiences(tx)
         embed_missing_facts(self.repo, resolver.embed_fn)
         report = build_report(source.id, decisions, affected, dropped, warnings, self._name_of(), self.repo.get_fact)
+        report.audience = audience.report
+        report.summary += opened
         report.coverage = extraction.coverage.as_dict()
         if extraction.coverage.missing:
             report.warnings.append(f"{len(extraction.coverage.missing)} sentences were not accounted for by the "

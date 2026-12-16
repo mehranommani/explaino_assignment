@@ -10,7 +10,6 @@ from kg.ingest.kinds import CORE, FIXED, GENERIC
 from kg.ingest.lexicon import (
     COMPANY_WIDE,
     COMPANY_WIDE_WORDS,
-    GROUP_WORDS,
     ROLE_ATTRIBUTES,
 )
 from kg.ingest.names import STRICT_KINDS, is_company_wide
@@ -57,5 +56,4 @@ def test_language_heuristics_know_german_and_english_words():
     assert all(is_company_wide(w) for w in ("company-wide", "Firmenweit", "überall", "All sites"))
     assert not is_company_wide("Hamburg")
     assert "rolle" in ROLE_ATTRIBUTES and "job title" in ROLE_ATTRIBUTES
-    assert GROUP_WORDS.search("Alle Mitarbeiter") and GROUP_WORDS.search("Process Office")
     assert "" in COMPANY_WIDE_WORDS

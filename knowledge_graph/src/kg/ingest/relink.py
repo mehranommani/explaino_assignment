@@ -23,10 +23,12 @@ MIN_SCORE = 0.75  # the index score is (1 + cosine) / 2
 MAX_POINTS = 6
 
 
-def _candidates(rc: ResolvedClaim, near: list[tuple[Fact, float]], source_id: str) -> list[Fact]:
+def _candidates(rc: ResolvedClaim, near: list[tuple[Fact, float]], source_id: str,
+                stated: set[str] | None = None) -> list[Fact]:
     out = []
     for f, score in near:
-        if (score < MIN_SCORE or f.status != FactStatus.VALID or f.kind != "rule" or f.origin_source == source_id
+        if (score < MIN_SCORE or f.status != FactStatus.VALID or f.kind != "rule"
+                or (f.origin_source == source_id and (stated is None or f.id in stated))
                 or not _parts(f.scope_key) <= _parts(rc.scope_key)):
             continue
         if normalise_value(f.value, f.value_type) == normalise_value(rc.claim.value, rc.claim.value_type):
@@ -73,14 +75,14 @@ def _aligned(rc: ResolvedClaim, old: Fact, repo: GraphRepository) -> ResolvedCla
 
 
 def link_changes(llm: LLMProvider, claims: list[ResolvedClaim], repo: GraphRepository, embed_fn: Callable,
-                 source_id: str) -> list[ResolvedClaim]:
+                 source_id: str, stated: set[str] | None = None) -> list[ResolvedClaim]:
     """The claims, with each change that finds its old value elsewhere moved to or copied onto that point."""
     changes = [rc for rc in claims if rc.claim.change_type == "changes" and rc.claim.kind == "rule"]
     if not changes:
         return claims
     out = list(claims)
     for rc, vector in zip(changes, embed_fn([rc.claim.statement for rc in changes]), strict=True):
-        found = _candidates(rc, repo.similar_facts(vector, POOL), source_id)
+        found = _candidates(rc, repo.similar_facts(vector, POOL), source_id, stated)
         points = _old_values(llm, rc, found) if found else {}
         if not points:
             continue

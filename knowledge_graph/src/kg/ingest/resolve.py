@@ -21,7 +21,6 @@ from kg.ingest.judge import (
     source_context,
 )
 from kg.ingest.kinds import Kinds
-from kg.ingest.lexicon import GROUP_WORDS
 from kg.ingest.names import (
     ALL_EMPLOYEES,
     STRICT_KINDS,
@@ -248,18 +247,6 @@ class Resolver:
         if answer is None or answer.relation != Verdict.SAME:
             return None
         return next(c for c in candidates if c.id == answer.id)
-
-    def audience(self, name: str, source: Source) -> Entity:
-        """A role or group named in visible_to. Exact match only; unknown names become a group if
-        they read like one ("all employees", "Process Office"), else a role."""
-        found = self.find(name, {Kind.ROLE, Kind.GROUP})
-        if found:
-            return found
-        kind = Kind.GROUP if GROUP_WORDS.search(name) else Kind.ROLE
-        entity = self.one(Mention(name, kind), source)
-        if kind == Kind.ROLE:
-            self.ensure_company_role(entity, source)
-        return entity
 
     def ensure_company_role(self, role: Entity, source: Source) -> None:
         """Every role of the company is a member of "all employees"."""

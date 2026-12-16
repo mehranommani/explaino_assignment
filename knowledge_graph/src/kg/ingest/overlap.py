@@ -43,8 +43,10 @@ def _parts(key: str) -> set[str]:
     return set(key.split("|")) - {COMPANY_WIDE}
 
 
-def _numbers(text: str) -> list[str]:
-    return sorted(n.replace(",", ".") for n in _NUMBER.findall(text))
+def _numbers(text: str) -> set[str]:
+    """Which numbers are named, not how often: "ten minutes" in the sentence and "10 minutes" as the value name 10
+    once, a sentence and a value in digits name it twice."""
+    return {n.replace(",", ".") for n in _NUMBER.findall(text)}
 
 
 def candidates(rc: ResolvedClaim, point: list[Fact]) -> list[Fact]:

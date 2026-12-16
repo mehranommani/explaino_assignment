@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from kg.graph.models import Fact
+from kg.graph.models import Entity, Fact
 from kg.graph.repository import _props
 from kg.graph.vocabulary import FactStatus
 from kg.ingest import pipeline as pipeline_module
@@ -79,11 +79,43 @@ def test_a_removal_ends_the_fact_and_keeps_it(run, repo):
 
 def test_sources_keep_their_audience_and_a_confirming_source_widens_the_fact(run, repo):
     start(run)
+    repo.upsert_entity(Entity(id="ent:role:zz-test-crew", kind="role", name=P + "Crew"))
     run("ZZ-TEST-OFFICE", [freeze("17:30")], date="2026-03-05", visible_to=[P + "Office"], **HEAD)
-    report = run("ZZ-TEST-CREW", [freeze("17:30")], date="2026-03-06", visible_to=[P + "Crew"], **HEAD)
+    report = run("ZZ-TEST-CREW", [freeze("17:30")], date="2026-03-06", visible_to=[P + "Crew", P + "Nobody"], **HEAD)
     fact = repo.get_fact(report.confirmed[0].fact_id)
-    assert set(fact.visible_to) == {P + "Office", P + "Crew"}
+    assert set(fact.visible_to) == {P + "Office", P + "Crew", P + "Nobody"}  # the names as given; access uses links
     assert [t["id"] for t in repo.traverse("Source", "ZZ-TEST-CREW", "VISIBLE_TO")] == ["ent:role:zz-test-crew"]
+    entries = {e.name: e for e in report.audience.entries}
+    assert entries[P + "Crew"].entity == P + "Crew" and entries[P + "Nobody"].matched_by == "unresolved"
+    assert report.audience.readable_by == [P + "Crew"] and repo.find_entities_by_key("zz-test-nobody") == []
+    assert any(P + "Nobody" in w for w in report.warnings)
+
+
+def test_a_role_introduced_later_gets_access_to_an_earlier_source(run, repo):
+    start(run)
+    first = run("ZZ-TEST-EARLY", [freeze("17:30")], date="2026-03-05", visible_to=[P + "Late Role"], **HEAD)
+    assert first.audience.readable_by == []
+    repo.upsert_entity(Entity(id="ent:role:zz-test-late-role", kind="role", name=P + "Late Role"))
+    later = run("ZZ-TEST-LATE", [freeze("17:30")], date="2026-03-06", **HEAD)
+    assert [t["id"] for t in repo.traverse("Source", "ZZ-TEST-EARLY", "VISIBLE_TO")] == ["ent:role:zz-test-late-role"]
+    assert f"Access: ZZ-TEST-EARLY (uploaded earlier) is now visible to {P}Late Role" in later.summary
+
+
+def _approved(date_, approved_by, **kw):
+    return dict(kind="process_document", status="approved", date=date_, effective_from=date_, author=P + "Pia",
+                role=P + "Planner", approved_by=approved_by, location="company-wide", **kw)
+
+
+def test_a_new_version_of_a_document_replaces_what_the_old_one_said(run, repo):
+    start(run)
+    report = run("ZZ-TEST-DOC", [freeze("17:15"), LIST_TIMING], **_approved("2026-06-01", f"{P}Hanna ({CHIEF})", version="2"))
+    assert [(repo.get_fact(x.old_fact_id).value, repo.get_fact(x.new_fact_id).value) for x in report.superseded] == [("17:30", "17:15")]
+
+
+def test_an_approver_written_without_a_role_counts_with_the_role_they_hold(run, repo):
+    start(run)  # says Hanna holds the role of the Chief
+    report = run("ZZ-TEST-V2", [freeze("17:00")], **_approved("2026-04-01", P + "Hanna"))
+    assert [repo.get_fact(x.new_fact_id).value for x in report.superseded] == ["17:00"] and not report.disputed
 
 
 def test_an_older_source_is_accepted_with_a_warning(run):

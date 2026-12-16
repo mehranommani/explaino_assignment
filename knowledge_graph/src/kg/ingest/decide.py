@@ -78,12 +78,18 @@ def _valid_rules(facts: Sequence[Fact], beside: frozenset[str] = frozenset()) ->
 
 class _Ctx:
     def __init__(self, rc: ResolvedClaim, source: Source, today: date, dates: Dates, via: str, verdict: Verdict,
-                 existing: Sequence[Fact] = ()):
+                 existing: Sequence[Fact] = (), stated: set[str] | None = None):
         self.rc, self.c, self.source, self.today = rc, rc.claim, source, today
+        self.stated = stated  # None: first upload of the source; else the facts this upload states
         self.stored = {f.id: f for f in existing}
         self.dates, self.via, self.verdict = dates, via, verdict
         self.who = rc.claim.speaker_role or "the speaker"
         self.boundary = dates.valid_from or source.date or today  # the day the new state starts
+
+    def said_now(self, f: Fact) -> bool:
+        """The fact comes from this upload of the source. An older upload of the same id is not "this source": a
+        new version of a document replaces what the old one said."""
+        return f.origin_source == self.source.id and (self.stated is None or f.id in self.stated)
 
     def fact(self, kind: str, status: FactStatus, authority: str, **extra) -> Fact:
         rc, c, d = self.rc, self.c, self.dates
@@ -200,7 +206,7 @@ def _rule(x: _Ctx, point: list[Fact]) -> Decision:
     if base and _same_value(base, x.rc):  # the value that applies there already: a repeat, whatever class it got
         return _confirm(x, base, f"restates the rule that applies everywhere ({base.scope}); {x.source.id} added as a source")
     target = cur or base
-    if target and (x.c.list_item or target.origin_source == x.source.id):
+    if target and (x.c.list_item or x.said_now(target)):
         return _beside(x, base)  # another item of a list, or one source stating both: nothing is changed
     return _change(x, target, exception=cur is None) if target else _new(x)
 
@@ -225,7 +231,7 @@ def _end(x: _Ctx, existing: list[Fact]) -> Decision | None:
         return None
     rc = x.rc
     about = [f for f in existing if f.status == FactStatus.VALID and f.subject_id == rc.subject_id
-             and f.scope_key == rc.scope_key and f.origin_source != x.source.id]
+             and f.scope_key == rc.scope_key and not x.said_now(f)]
     named = [f for f in about if f.attribute == rc.attribute]
     known = any(f.attribute == rc.attribute and f.scope_key == rc.scope_key for f in existing)
     targets = [f for f in named if _same_value(f, rc)] or named or ([] if known else about)
@@ -257,8 +263,14 @@ def _approve(x: _Ctx, existing: list[Fact], proposed: Sequence[Fact]) -> Decisio
     return x.decision(Action.SUPERSEDED if closes else Action.ADDED, facts[0].authority, facts=facts, closes=closes, links=links)
 
 
+def restated(claims: Sequence[ResolvedClaim], facts_of: Callable[[str], list[Fact]]) -> set[str]:
+    """The facts an upload states again with the same value, whatever order its claims are decided in."""
+    return {f.id for rc in claims for f in facts_of(rc.subject_id)
+            if f.attribute == rc.attribute and f.scope_key == rc.scope_key and _same_value(f, rc)}
+
+
 def decide(rc: ResolvedClaim, existing: list[Fact], authority: Authority, source: Source, today: date,
-           proposed: Sequence[Fact] = ()) -> Decision:
+           proposed: Sequence[Fact] = (), stated: set[str] | None = None) -> Decision:
     """existing: the facts about the claim's subject. proposed: proposed facts whose approval_ref the claim names."""
     c = rc.claim
     dates = resolve_dates(c, source)
@@ -269,7 +281,7 @@ def decide(rc: ResolvedClaim, existing: list[Fact], authority: Authority, source
                             claim_location_id=rc.location_id, speaker_location_id=rc.speaker_location_id)
     else:
         verdict = Verdict("not_allowed", "the speaker's role is not known")
-    x = _Ctx(rc, source, today, dates, via, verdict, existing)
+    x = _Ctx(rc, source, today, dates, via, verdict, existing, stated)
     out = _approve(x, existing, proposed) if c.change_type == "approves" else None
     if out is None and c.change_type == "ends":
         out = _end(x, existing) or (x.decision(Action.ENDED, "nothing valid to end") if x.verdict.result == "allowed" else None)

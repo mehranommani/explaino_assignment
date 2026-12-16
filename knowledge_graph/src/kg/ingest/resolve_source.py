@@ -10,7 +10,7 @@ from kg.ingest.lexicon import ROLE_ATTRIBUTES
 from kg.ingest.names import is_company_wide, kind_slug, normalise_attribute, split_role
 from kg.ingest.people import hold_role, register_source_people
 from kg.ingest.resolve import Mention, Resolver
-from kg.ingest.schemas import Claim, ExtractionResult, Relation
+from kg.ingest.schemas import Claim, DroppedStatement, ExtractionResult, Relation
 
 # Kinds a relation fixes on its ends, whatever the model called them.
 RELATION_KINDS = {Rel.HAS_ROLE: (Kind.PERSON, Kind.ROLE), Rel.MEMBER_OF: (Kind.ROLE, Kind.GROUP), Rel.APPLIES_AT: (None, Kind.LOCATION)}
@@ -40,6 +40,13 @@ class ResolvedSource:
     claims: list[ResolvedClaim] = field(default_factory=list)
     relations_written: int = 0
     entities_created: list[str] = field(default_factory=list)
+    dropped: list[DroppedStatement] = field(default_factory=list)
+
+
+def states_structure(source: Source) -> bool:
+    """Which group a role belongs to decides what it may read, so it is taken only from sources that set how the
+    company is organised: approved documents and decision notes. An interview or e-mail is one person's view."""
+    return (source.status or "").casefold() == "approved" or kind_slug(source.kind) == Kind.DECISION_NOTE
 
 
 def role_claims_to_relations(claims: list[Claim]) -> tuple[list[Claim], list[Relation]]:
@@ -66,6 +73,13 @@ def resolve_extraction(resolver: Resolver, source: Source, result: ExtractionRes
     relations = [r for r in [*result.relations, *role_relations]
                  if not (r.relation == Rel.APPLIES_AT and is_company_wide(r.to_name))
                  and not (r.relation == Rel.OWNED_BY and kind_slug(r.to_kind) not in OWNER_KINDS)]
+    out = ResolvedSource()
+    if not states_structure(source):
+        out.dropped = [DroppedStatement(statement=f"{r.from_name} {r.relation} {r.to_name}", type="relation",
+                                        reason="membership of a group is read from source metadata, approved "
+                                        "documents and decision notes only", passage=r.passage, chunk=r.chunk)
+                       for r in relations if r.relation == Rel.MEMBER_OF]
+        relations = [r for r in relations if r.relation != Rel.MEMBER_OF]
     described = {e.name.casefold(): e for e in result.entities}
 
     mentions: list[Mention] = []
@@ -90,7 +104,6 @@ def resolve_extraction(resolver: Resolver, source: Source, result: ExtractionRes
     def ent(name: str, kind: str):
         return found[Mention(name, kind).ref]
 
-    out = ResolvedSource()
     for r in relations:
         fk, tk = _rel_kinds(r)
         a, b = ent(r.from_name, fk), ent(r.to_name, tk)
