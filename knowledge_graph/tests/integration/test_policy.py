@@ -40,8 +40,10 @@ def world(repo, track):
     everyone = entity("group", "Everyone")
     repo.relate("Entity", ents["Crew"].id, "MEMBER_OF", "Entity", everyone.id)
     repo.relate("Entity", ents["Lead"].id, "MEMBER_OF", "Entity", everyone.id)
-    for cls in ("big rule", "local exception", "inner routine", "plain talk", "wording", "detail"):
+    for cls in ("big rule", "local exception", "inner routine", "plain talk", "wording", "detail", "qualified"):
         entity("rule_class", cls)
+    rule("qualified", "limited to own location", "yes")  # a qualifier alone, as one document can leave it
+    rule("qualified", "changed via", "decision note")
     for via in ("decision note", "explicit statement", "approved document version"):
         rule("big rule", "changed via", via, "A1")
     rule("big rule", "may be changed by", P + "Chief", "A1")
@@ -112,6 +114,10 @@ def test_anybody_in_the_named_group_may_propose_and_the_approver_is_named(world)
 def test_a_confirmation_is_always_fine_and_an_unknown_class_has_no_policy(world):
     assert check(world, "Crew", "big rule", "confirms_unchanged").result == "allowed"
     assert check(world, "Chief", "no such class", "changes").result == "no_policy"
+
+
+def test_policy_lines_that_name_nobody_are_not_a_policy(world):
+    assert check(world, "Crew", "qualified", "changes").result == "no_policy"  # the rule is taken, not made a habit
 
 
 def test_who_approves_a_kind_of_rule_may_also_state_it_and_others_still_only_propose(world):

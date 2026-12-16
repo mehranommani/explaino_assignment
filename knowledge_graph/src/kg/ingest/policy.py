@@ -231,7 +231,8 @@ class Policy:
         if change_type == "confirms_unchanged":
             return Verdict("allowed", "a confirmation changes nothing")
         by_attr = self._policy(INHERITS.get(rule_class, rule_class), on_date)
-        if not by_attr:
+        # A line such as "limited to own location" names nobody: until governance says who decides, it is no policy.
+        if not any(a in by_attr for a in (CHANGED_BY, APPROVED_BY, PROPOSED_BY)):
             return Verdict("no_policy", f"no governance known for '{rule_class}' on {on_date}")
         role = self.repo.get_entity(role_id)
         who = role.name if role else role_id
